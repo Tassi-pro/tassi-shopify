@@ -34,6 +34,13 @@ export async function getShopSettings(shop: string): Promise<ShopSettingsView> {
   };
 }
 
+/** Clé API en clair, pour un usage côté serveur uniquement. Ne jamais l'envoyer à la page. */
+export async function getShopApiKey(shop: string): Promise<string | null> {
+  const row = await prisma.shopSettings.findUnique({ where: { shop } });
+
+  return row?.apiKeyEncrypted ? decryptSecret(row.apiKeyEncrypted) : null;
+}
+
 /** Enregistre uniquement les champs fournis. La clé API est chiffrée avant d'aller en base. */
 export async function saveShopSettings(
   shop: string,
