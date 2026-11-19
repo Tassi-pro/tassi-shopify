@@ -10,6 +10,7 @@ export interface ShopSettingsView {
   apiKeyMasked: string | null;
   pickupPointId: number | null;
   carrierServiceId: string | null;
+  carrierCallbackUrl: string | null;
   configured: boolean;
 }
 
@@ -30,6 +31,7 @@ export async function getShopSettings(shop: string): Promise<ShopSettingsView> {
     apiKeyMasked: apiKey ? maskSecret(apiKey) : null,
     pickupPointId: row?.pickupPointId ?? null,
     carrierServiceId: row?.carrierServiceId ?? null,
+    carrierCallbackUrl: row?.carrierCallbackUrl ?? null,
     configured: Boolean(apiKey && row?.pickupPointId),
   };
 }
@@ -49,6 +51,7 @@ export async function saveShopSettings(
     pickupPointId?: number;
     environment?: TassiEnvironment;
     carrierServiceId?: string | null;
+    carrierCallbackUrl?: string | null;
   },
 ): Promise<void> {
   const data: {
@@ -56,11 +59,13 @@ export async function saveShopSettings(
     pickupPointId?: number;
     environment?: string;
     carrierServiceId?: string | null;
+    carrierCallbackUrl?: string | null;
   } = {};
   if (input.apiKey !== undefined) data.apiKeyEncrypted = encryptSecret(input.apiKey.trim());
   if (input.pickupPointId !== undefined) data.pickupPointId = input.pickupPointId;
   if (input.environment !== undefined) data.environment = input.environment;
   if (input.carrierServiceId !== undefined) data.carrierServiceId = input.carrierServiceId;
+  if (input.carrierCallbackUrl !== undefined) data.carrierCallbackUrl = input.carrierCallbackUrl;
 
   await prisma.shopSettings.upsert({
     where: { shop },

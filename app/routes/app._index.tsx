@@ -1,9 +1,18 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { authenticate } from "../shopify.server";
+import { getShopSettings } from "app/tassi/settings.server";
+import { ensureCarrierService } from "app/tassi/carrier.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
-  await authenticate.admin(request);
+  const { admin, session } = await authenticate.admin(request);
+
+  // Si la boutique est configurée, on s'assure que Shopify a la bonne adresse de rappel.
+  const settings = await getShopSettings(session.shop);
+  if (settings.configured) {
+    await ensureCarrierService(admin, session.shop);
+  }
+
   return null;
 };
 
