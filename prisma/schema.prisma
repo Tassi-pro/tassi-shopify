@@ -32,3 +32,14 @@ model Session {
   refreshToken        String?
   refreshTokenExpires DateTime?
 }
+
+/// Réglages Tassi d'une boutique Shopify. Une ligne par boutique.
+model ShopSettings {
+  shop             String   @id              // ex. "atunselabs.myshopify.com"
+  environment      String   @default("sandbox") // "sandbox" ou "production"
+  apiKeyEncrypted  String?                   // clé API Tassi, chiffrée (crypto.server.ts)
+  pickupPointId    Int?                      // point de collecte Tassi du marchand
+  carrierServiceId String?                   // identifiant Shopify du Carrier Service (étape 4c)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
