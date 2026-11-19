@@ -15,7 +15,7 @@ export interface ShopSettingsView {
 }
 
 /** La boutique n'a pas encore saisi sa clé API ou son point de collecte. */
-export class ShopNotConfiguredError extends TassiError {}
+export class ShopNotConfiguredError extends TassiError { }
 
 function asEnvironment(value: string | null | undefined): TassiEnvironment {
   return value === "production" ? "production" : value === "sandbox" ? "sandbox" : defaultTassiEnvironment();
@@ -75,7 +75,10 @@ export async function saveShopSettings(
 }
 
 /** Crée le client Tassi d'une boutique, avec sa clé et son environnement. */
-export async function tassiClientForShop(shop: string): Promise<{
+export async function tassiClientForShop(
+  shop: string,
+  overrides: { timeoutMs?: number; maxRetries?: number } = {},
+): Promise<{
   client: TassiClient;
   pickupPointId: number;
   environment: TassiEnvironment;
@@ -90,7 +93,11 @@ export async function tassiClientForShop(shop: string): Promise<{
   const environment = asEnvironment(row.environment);
 
   return {
-    client: new TassiClient({ apiKey: decryptSecret(row.apiKeyEncrypted), baseUrl: tassiBaseUrl(environment) }),
+    client: new TassiClient({
+      apiKey: decryptSecret(row.apiKeyEncrypted),
+      baseUrl: tassiBaseUrl(environment),
+      ...overrides,
+    }),
     pickupPointId: row.pickupPointId,
     environment,
   };
