@@ -40,11 +40,14 @@ export function isShopConfigured(settings: Pick<ShopSettings, "apiKey" | "pickup
 
 export async function getShopSettingsView(shop: string): Promise<ShopSettingsView> {
   const settings = await findShopSettings(shop);
-  const { apiKey, ...publicSettings } = settings;
 
   return {
-    ...publicSettings,
-    apiKeyMasked: apiKey ? maskSecret(apiKey) : null,
+    shop,
+    environment: settings.environment,
+    apiKeyMasked: settings.apiKey ? maskSecret(settings.apiKey) : null,
+    pickupPointId: settings.pickupPointId,
+    carrierServiceId: settings.carrierServiceId,
+    carrierCallbackUrl: settings.carrierCallbackUrl,
     configured: isShopConfigured(settings),
   };
 }

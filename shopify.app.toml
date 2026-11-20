@@ -6,10 +6,11 @@ application_url = "https://example.com"
 embedded = true
 
 [access_scopes]
-# write_shipping : proposer les tarifs Tassi au checkout (Carrier Service)
-# read_orders : savoir quand une commande est payée
-# *_merchant_managed_fulfillment_orders : ajouter le numéro de suivi Tassi aux commandes
-scopes = "write_shipping,read_orders,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
+# write_shipping: offer the Tassi rates at checkout (Carrier Service)
+# read_orders: know when an order is paid
+# *_merchant_managed_fulfillment_orders: add the Tassi tracking number to orders
+# write_fulfillments: publish tracking events (picked up, in transit, delivered…)
+scopes = "write_shipping,read_orders,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders,write_fulfillments"
 
 [webhooks]
 api_version = "2027-01"
@@ -25,6 +26,10 @@ api_version = "2027-01"
   [[webhooks.subscriptions]]
   uri = "/webhooks/orders/paid"
   topics = [ "orders/paid" ]
+
+  [[webhooks.subscriptions]]
+  compliance_topics = [ "customers/data_request", "customers/redact", "shop/redact" ]
+  uri = "/webhooks/compliance"
 
 [auth]
 redirect_urls = [ "https://example.com/api/auth" ]

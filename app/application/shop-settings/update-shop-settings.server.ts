@@ -5,6 +5,7 @@
  * 2. Checks with Tassi: the API key and the pickup point.
  * 3. Save (the key is only rewritten when the merchant typed a new one).
  * 4. Enable the Tassi rates at checkout (and detect an ineligible Shopify plan).
+ * 5. Register the webhook that brings the package statuses back from Tassi.
  */
 import type { TassiEnvironment } from "../../domain/tassi-environment";
 import { isProductionAllowed, tassiBaseUrl } from "../../infrastructure/config/env.server";
@@ -13,6 +14,7 @@ import type { ShopifyAdmin } from "../../infrastructure/shopify/types";
 import { isSecretApiKey, TassiClient } from "../../infrastructure/tassi/client.server";
 import { TassiApiError, TassiNetworkError } from "../../infrastructure/tassi/errors";
 import { ensureCarrierService } from "../carrier-service/ensure-carrier-service.server";
+import { ensureTassiWebhook, resetTassiWebhook } from "../tassi-webhook/tassi-webhook-endpoint.server";
 
 export interface SettingsForm {
   /** Empty means "keep the saved key". */
@@ -29,13 +31,19 @@ export async function updateShopSettings(
   form: SettingsForm,
 ): Promise<UpdateSettingsResult> {
   const newApiKey = form.apiKey.trim();
-  const apiKey = newApiKey || (await findShopSettings(shop)).apiKey;
+  const previous = await findShopSettings(shop);
+  const apiKey = newApiKey || previous.apiKey;
 
   const errors = formErrors(apiKey, form);
   if (errors.length > 0 || !apiKey) return { ok: false, errors };
 
   const verification = await verifyWithTassi(apiKey, form);
   if (!verification.ok) return verification;
+
+  // The old webhook endpoint belongs to the other Tassi account.
+  const accountChanged =
+    (newApiKey !== "" && newApiKey !== previous.apiKey) || form.environment !== previous.environment;
+  if (accountChanged) await resetTassiWebhook(shop);
 
   await saveShopSettings(shop, {
     ...(newApiKey ? { apiKey: newApiKey } : {}),
@@ -44,7 +52,12 @@ export async function updateShopSettings(
   });
 
   const carrier = await ensureCarrierService(admin, shop);
-  const warnings = carrier.ok ? verification.warnings : [...verification.warnings, carrier.message];
+  const webhookWarning = await ensureTassiWebhook(shop);
+  const warnings = [
+    ...verification.warnings,
+    ...(carrier.ok ? [] : [carrier.message]),
+    ...(webhookWarning ? [webhookWarning] : []),
+  ];
 
   return { ok: true, warnings };
 }

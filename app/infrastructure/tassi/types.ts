@@ -90,6 +90,25 @@ export interface CreateShipmentParams {
 
 export type TassiRecord = Record<string, unknown>;
 
+export type WebhookEndpointStatus = "enabled" | "disabled";
+
+export interface WebhookEndpointInput {
+  url: string;
+  description?: string;
+  /** Event types, or ["*"] for all of them. */
+  enabled_events: string[];
+}
+
+export interface WebhookEndpoint {
+  id: number;
+  url: string;
+  description: string | null;
+  enabled_events: string[];
+  status: WebhookEndpointStatus;
+  disabled_reason: string | null;
+  secret_hint: string;
+}
+
 export function findRate(response: RatesResponse, optionType: OptionType): Rate | undefined {
   return response.rates?.find((rate) => rate.option_type === optionType);
 }

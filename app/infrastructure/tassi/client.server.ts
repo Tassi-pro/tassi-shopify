@@ -8,7 +8,16 @@ import { randomUUID } from "node:crypto";
 
 import { normalizeAmount } from "../../domain/money";
 import { TassiApiError, TassiError, TassiNetworkError } from "./errors";
-import type { CreateShipmentParams, CreateShipmentResponse, RatesParams, RatesResponse, TassiRecord } from "./types";
+import type {
+  CreateShipmentParams,
+  CreateShipmentResponse,
+  RatesParams,
+  RatesResponse,
+  TassiRecord,
+  WebhookEndpoint,
+  WebhookEndpointInput,
+  WebhookEndpointStatus,
+} from "./types";
 import { assertPositiveId, validateRatesParams, validateShipmentParams } from "./validation";
 
 export const SANDBOX_URL = "https://sandbox-api.tassi.pro";
@@ -162,6 +171,33 @@ export class TassiClient {
 
   async getPickupPoint(id: number): Promise<{ pickup_point: TassiRecord }> {
     return this.request("GET", `/marketplace_module/pickup_points/${assertPositiveId(id)}`);
+  }
+
+  // ── Webhooks ──
+
+  /** Registers a webhook URL. Only this response contains the full secret. */
+  async createWebhookEndpoint(
+    input: WebhookEndpointInput,
+    idempotencyKey: string = randomUUID(),
+  ): Promise<{ webhook_endpoint: WebhookEndpoint & { secret: string } }> {
+    return this.request("POST", "/webhook_endpoints", { body: input, idempotencyKey });
+  }
+
+  /** Changes the URL or the events; status "enabled" re-enables a disabled endpoint. */
+  async updateWebhookEndpoint(
+    id: number,
+    input: Partial<WebhookEndpointInput> & { status?: WebhookEndpointStatus },
+  ): Promise<{ webhook_endpoint: WebhookEndpoint }> {
+    return this.request("PATCH", `/webhook_endpoints/${assertPositiveId(id)}`, { body: input });
+  }
+
+  async deleteWebhookEndpoint(id: number): Promise<void> {
+    await this.request("DELETE", `/webhook_endpoints/${assertPositiveId(id)}`);
+  }
+
+  /** Sends a signed "ping" event and returns our server's answer. */
+  async testWebhookEndpoint(id: number): Promise<{ webhook_delivery: TassiRecord }> {
+    return this.request("POST", `/webhook_endpoints/${assertPositiveId(id)}/test`, { retryable: false });
   }
 
   // ── Wallet ──

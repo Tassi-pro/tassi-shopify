@@ -9,8 +9,8 @@ generator client {
 // enough when changing adapters.
 // See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
 datasource db {
-  provider = "sqlite"
-  url      = "file:dev.sqlite"
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
 }
 
 model Session {
@@ -41,6 +41,9 @@ model ShopSettings {
   pickupPointId    Int?                      // merchant's Tassi pickup point
   carrierServiceId String?                   // Shopify ID of the Carrier Service
   carrierCallbackUrl String?                 // last callback URL declared to Shopify
+  tassiWebhookId              Int?
+  tassiWebhookSecretEncrypted String?
+  tassiWebhookUrl             String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }
@@ -56,10 +59,25 @@ model TassiShipment {
   tassiShipmentId Int?
   trackingNumber  String?
   error           String?
+  tassiStatus     String?
+  tassiStatusAt   DateTime?
+  shopifyFulfillmentId String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   @@unique([shop, shopifyOrderId])
+  @@index([shop, tassiShipmentId])
+}
+
+/// Tassi events already handled, used to ignore duplicates.
+model TassiWebhookEvent {
+  id         Int      @id @default(autoincrement())
+  shop       String
+  eventId    Int
+  type       String
+  receivedAt DateTime @default(now())
+
+  @@unique([shop, eventId])
 }
 
 

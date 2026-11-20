@@ -3,49 +3,58 @@
  *
  * The Carrier Service is what makes Shopify call the app for rates at checkout.
  */
+import { joinMessages, shopifyGraphql, type UserError } from "./graphql.server";
 import type { ShopifyAdmin } from "./types";
 
 export type CarrierServiceMutationResult = { ok: true; id: string } | { ok: false; reason: string };
 
-interface UserError {
-  field?: string[] | null;
-  message: string;
-}
-
 interface MutationPayload {
-  carrierService?: { id: string } | null;
+  carrierService: { id: string } | null;
   userErrors: UserError[];
-}
-
-interface GraphqlResponse<TKey extends string> {
-  data?: Partial<Record<TKey, MutationPayload>>;
-  errors?: Array<{ message: string }>;
 }
 
 const UNKNOWN_REASON = "raison inconnue";
 
+const LIST_QUERY = `#graphql
+  query TassiCarrierServices {
+    carrierServices(first: 50) {
+      nodes { id name }
+    }
+  }`;
+
 const CREATE_MUTATION = `#graphql
-  mutation CarrierServiceCreate($input: DeliveryCarrierServiceCreateInput!) {
+  mutation TassiCarrierCreate($input: DeliveryCarrierServiceCreateInput!) {
     carrierServiceCreate(input: $input) {
-      carrierService { id name callbackUrl active }
+      carrierService { id }
       userErrors { field message }
     }
   }`;
 
 const UPDATE_MUTATION = `#graphql
-  mutation CarrierServiceUpdate($input: DeliveryCarrierServiceUpdateInput!) {
+  mutation TassiCarrierUpdate($input: DeliveryCarrierServiceUpdateInput!) {
     carrierServiceUpdate(input: $input) {
-      carrierService { id callbackUrl active }
+      carrierService { id }
       userErrors { field message }
     }
   }`;
+
+/** ID of the shop's Carrier Service with this name, or null. */
+export async function findCarrierServiceByName(admin: ShopifyAdmin, name: string): Promise<string | null> {
+  const { carrierServices } = await shopifyGraphql<{
+    carrierServices: { nodes: Array<{ id: string; name: string }> };
+  }>(admin, LIST_QUERY);
+
+  return carrierServices.nodes.find((service) => service.name === name)?.id ?? null;
+}
 
 export async function createCarrierService(
   admin: ShopifyAdmin,
   input: { name: string; callbackUrl: string },
 ): Promise<CarrierServiceMutationResult> {
-  const response = await admin.graphql(CREATE_MUTATION, {
-    variables: {
+  const { carrierServiceCreate } = await shopifyGraphql<{ carrierServiceCreate: MutationPayload }>(
+    admin,
+    CREATE_MUTATION,
+    {
       input: {
         ...input,
         // Lets the merchant test the rates from the Shopify admin.
@@ -53,33 +62,28 @@ export async function createCarrierService(
         active: true,
       },
     },
-  });
+  );
 
-  return readMutationResult((await response.json()) as GraphqlResponse<"carrierServiceCreate">, "carrierServiceCreate");
+  return readMutationResult(carrierServiceCreate);
 }
 
 export async function updateCarrierServiceCallback(
   admin: ShopifyAdmin,
   input: { id: string; callbackUrl: string },
 ): Promise<CarrierServiceMutationResult> {
-  const response = await admin.graphql(UPDATE_MUTATION, { variables: { input: { ...input, active: true } } });
+  const { carrierServiceUpdate } = await shopifyGraphql<{ carrierServiceUpdate: MutationPayload }>(
+    admin,
+    UPDATE_MUTATION,
+    { input: { ...input, active: true } },
+  );
 
-  return readMutationResult((await response.json()) as GraphqlResponse<"carrierServiceUpdate">, "carrierServiceUpdate");
+  return readMutationResult(carrierServiceUpdate);
 }
 
-function readMutationResult<TKey extends string>(json: GraphqlResponse<TKey>, key: TKey): CarrierServiceMutationResult {
-  const payload = json.data?.[key];
-  const userErrors = payload?.userErrors ?? [];
-
-  if (payload?.carrierService && userErrors.length === 0) {
+function readMutationResult(payload: MutationPayload): CarrierServiceMutationResult {
+  if (payload.carrierService && payload.userErrors.length === 0) {
     return { ok: true, id: payload.carrierService.id };
   }
 
-  return { ok: false, reason: failureReason(userErrors, json.errors) };
-}
-
-function failureReason(userErrors: UserError[], topLevelErrors: Array<{ message: string }> = []): string {
-  const messages = userErrors.length > 0 ? userErrors : topLevelErrors;
-
-  return messages.map((error) => error.message).join(" ") || UNKNOWN_REASON;
+  return { ok: false, reason: joinMessages(payload.userErrors) || UNKNOWN_REASON };
 }

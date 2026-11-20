@@ -43,6 +43,11 @@ export function shopifyAppUrl(): string {
   return requireVariable("SHOPIFY_APP_URL", "SHOPIFY_APP_URL n'est pas définie.");
 }
 
+/** Customer tracking link template, e.g. "https://track.example/{tracking_number}". Optional. */
+export function trackingUrlTemplate(): string | undefined {
+  return process.env.TASSI_TRACKING_URL || undefined;
+}
+
 /** Secret shared with Shopify, used to sign the calls Shopify makes to the app. */
 export function shopifyApiSecret(): string {
   return process.env.SHOPIFY_API_SECRET ?? "";

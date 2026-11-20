@@ -1,14 +1,13 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
-import { syncCarrierService } from "../application/carrier-service/ensure-carrier-service.server";
+import { syncShopIntegrations } from "../application/shop-settings/sync-shop-integrations.server";
 import { authenticate } from "../shopify.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
 
-  // For a configured shop, makes sure Shopify still has the right callback URL.
-  await syncCarrierService(admin, session.shop);
+  await syncShopIntegrations(admin, session.shop);
 
   return null;
 };
