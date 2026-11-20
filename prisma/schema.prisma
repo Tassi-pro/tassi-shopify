@@ -44,3 +44,22 @@ model ShopSettings {
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }
+
+/// Une expédition Tassi créée pour une commande Shopify.
+model TassiShipment {
+  id              Int      @id @default(autoincrement())
+  shop            String
+  shopifyOrderId  String
+  orderName       String
+  optionType      String
+  status          String
+  tassiShipmentId Int?
+  trackingNumber  String?
+  error           String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@unique([shop, shopifyOrderId])
+}
+
+
