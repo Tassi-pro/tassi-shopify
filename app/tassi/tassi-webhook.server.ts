@@ -71,3 +71,25 @@ export async function ensureTassiWebhook(shop: string): Promise<string | null> {
     return "Le suivi automatique des colis n'a pas pu être activé. Réessayez en enregistrant à nouveau les réglages.";
   }
 }
+
+/**
+ * Désinstallation : supprime l'endpoint chez Tassi pour qu'il n'envoie plus rien.
+ * Ne lance jamais d'erreur : la désinstallation doit aboutir même si Tassi est injoignable.
+ */
+export async function removeTassiWebhook(shop: string): Promise<void> {
+  const settings = await prisma.shopSettings.findUnique({ where: { shop } });
+  if (!settings?.tassiWebhookId) return;
+
+  try {
+    const { client } = await tassiClientForShop(shop, { timeoutMs: 4000, maxRetries: 1 });
+    await client.deleteWebhookEndpoint(settings.tassiWebhookId);
+    console.info(`[tassi-webhook] ${shop} : endpoint Tassi ${settings.tassiWebhookId} supprimé`);
+  } catch (error) {
+    // 404 : déjà supprimé. Autre erreur : on continue, Tassi le désactivera après 3 jours d'échecs.
+    if (!(error instanceof TassiApiError && error.status === 404)) {
+      console.warn(`[tassi-webhook] ${shop} : suppression de l'endpoint impossible :`, error);
+    }
+  }
+
+  await resetTassiWebhook(shop);
+}
