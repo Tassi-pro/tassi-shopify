@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { TassiSignatureError } from "./errors";
-import { constructTassiEvent, signTassiPayload, verifyTassiSignature } from "./webhook.server";
+import { constructTassiEvent, signTassiPayload, verifyTassiSignature } from "./webhook-signature.server";
 
-// Même jeu de test que la lib PHP : signature calculée indépendamment avec openssl.
+// Same test vector as the PHP library: signature computed independently with openssl.
 const SECRET = "whsec_5b0d6c0f2a7e4e1c9d8b3a2f6e7c1d0a9b8c7d6e5f4a3b2c";
 const NOW = 1762871525;
 const PAYLOAD =

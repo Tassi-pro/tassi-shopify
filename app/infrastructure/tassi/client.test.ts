@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import { findOption, findRate, idempotencyKeyForOrder, TassiClient } from "./client.server";
+import { TassiClient } from "./client.server";
 import { TassiApiError, TassiNetworkError, TassiValidationError } from "./errors";
+import { idempotencyKeyForOrder } from "./idempotency";
+import { findOption, findRate } from "./types";
 
-// ─── Faux fetch : renvoie des réponses préparées et garde les requêtes ──────
+// ─── Fake fetch: returns prepared responses and records the requests ────────
 
 type Prepared = Response | Error;
 
@@ -252,7 +254,7 @@ describe("expéditions", () => {
 
 describe("wallet", () => {
   it("convertit les montants du wallet en chaînes", async () => {
-    // Corps brut, exactement comme la sandbox l'a renvoyé lors de nos tests.
+    // Raw body, exactly as the sandbox returned it during our tests.
     const raw = '{"wallet":{"balance":1000.0,"held_amount":11.35,"available_balance":988.65,"currency":"EUR"}}';
     const { client, calls } = makeClient([new Response(raw, { status: 200 })]);
 

@@ -2,9 +2,9 @@ import { randomBytes } from "node:crypto";
 
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
-import { decryptSecret, encryptSecret, maskSecret } from "./crypto.server";
+import { decryptSecret, encryptSecret, maskSecret } from "./secret-cipher.server";
 
-const KEY = "tassi_sec_mkp_0000000000000000000000000000abcd"; // fausse clé, jamais une vraie dans un test
+const KEY = "tassi_sec_mkp_0000000000000000000000000000abcd"; // fake key, never a real one in a test
 
 describe("chiffrement des clés API", () => {
   const original = process.env.TASSI_ENCRYPTION_KEY;
@@ -35,7 +35,7 @@ describe("chiffrement des clés API", () => {
   it("détecte une valeur modifiée en base", () => {
     const parts = encryptSecret(KEY).split(":");
     const data = Buffer.from(parts[3], "base64");
-    data[0] ^= 1; // on change un seul bit
+    data[0] ^= 1; // flip a single bit
     parts[3] = data.toString("base64");
 
     expect(() => decryptSecret(parts.join(":"))).toThrow();

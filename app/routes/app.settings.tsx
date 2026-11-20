@@ -2,106 +2,39 @@ import type { ActionFunctionArgs, HeadersFunction, LoaderFunctionArgs } from "re
 import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
+import { getShopSettingsView } from "../application/shop-settings/shop-settings.server";
+import {
+  updateShopSettings,
+  type SettingsForm,
+  type UpdateSettingsResult,
+} from "../application/shop-settings/update-shop-settings.server";
+import { isProductionAllowed } from "../infrastructure/config/env.server";
 import { authenticate } from "../shopify.server";
-import { TassiClient } from "../tassi/client.server";
-import { productionAllowed, tassiBaseUrl, type TassiEnvironment } from "../tassi/config.server";
-import { TassiApiError, TassiNetworkError } from "../tassi/errors";
-import { getShopApiKey, getShopSettings, saveShopSettings } from "../tassi/settings.server";
-import { ensureCarrierService } from "../tassi/carrier.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
 
   return {
-    settings: await getShopSettings(session.shop),
-    productionAllowed: productionAllowed(),
+    settings: await getShopSettingsView(session.shop),
+    productionAllowed: isProductionAllowed(),
   };
 };
 
-type ActionResult = { ok: true; warnings: string[] } | { ok: false; errors: string[] };
-
-export const action = async ({ request }: ActionFunctionArgs): Promise<ActionResult> => {
+export const action = async ({ request }: ActionFunctionArgs): Promise<UpdateSettingsResult> => {
   const { admin, session } = await authenticate.admin(request);
-  const shop = session.shop;
-  const form = await request.formData();
 
-  const newApiKey = String(form.get("apiKey") ?? "").trim();
-  const pickupPointId = Number(form.get("pickupPointId"));
-  const environment: TassiEnvironment = form.get("environment") === "production" ? "production" : "sandbox";
-
-  // 1. Vérifications locales, sans appel réseau
-  const errors: string[] = [];
-  const apiKey = newApiKey || (await getShopApiKey(shop)); // champ vide = garder la clé enregistrée
-  if (!apiKey) errors.push("La clé API Tassi est obligatoire.");
-  else if (!apiKey.startsWith("tassi_sec_"))
-    errors.push("La clé API doit être une clé secrète, qui commence par tassi_sec_.");
-  if (!Number.isInteger(pickupPointId) || pickupPointId <= 0)
-    errors.push("L'identifiant du point de collecte doit être un nombre.");
-  if (environment === "production" && !productionAllowed()) errors.push("La production n'est pas encore disponible.");
-  if (errors.length > 0 || !apiKey) return { ok: false, errors };
-
-  // 2. Vérification auprès de Tassi : la clé et le point de collecte
-  const warnings: string[] = [];
-  try {
-    const tassi = new TassiClient({
-      apiKey,
-      baseUrl: tassiBaseUrl(environment),
-    });
-    const { pickup_point: point } = await tassi.getPickupPoint(pickupPointId);
-
-    if (
-      point.latitude === null ||
-      point.latitude === undefined ||
-      point.longitude === null ||
-      point.longitude === undefined
-    ) {
-      warnings.push(
-        "Ce point de collecte n'a pas de coordonnées GPS : Tassi devine sa position à partir de l'adresse, ce qui peut être faux. Renseignez-les dans votre tableau de bord Tassi.",
-      );
-    }
-    if (point.serviceable === false) {
-      warnings.push("Tassi indique que ce point de collecte n'est pas desservi pour le moment.");
-    }
-  } catch (error) {
-    if (error instanceof TassiApiError && error.kind === "authentication") {
-      return {
-        ok: false,
-        errors: ["Tassi refuse cette clé API. Vérifiez-la dans votre tableau de bord Tassi, page Clés API."],
-      };
-    }
-    if (error instanceof TassiApiError && (error.kind === "not_found" || error.kind === "permission")) {
-      return {
-        ok: false,
-        errors: [`Le point de collecte ${pickupPointId} n'existe pas sur ce compte Tassi.`],
-      };
-    }
-    if (error instanceof TassiNetworkError) {
-      return {
-        ok: false,
-        errors: ["Impossible de joindre Tassi pour vérifier les réglages. Réessayez dans quelques instants."],
-      };
-    }
-    return {
-      ok: false,
-      errors: [error instanceof Error ? error.message : "Erreur inattendue."],
-    };
-  }
-
-  // 3. Enregistrement (la clé n'est réécrite que si le marchand en a saisi une nouvelle)
-  await saveShopSettings(shop, {
-    ...(newApiKey ? { apiKey: newApiKey } : {}),
-    pickupPointId,
-    environment,
-  });
-
-  // 4. Activation des tarifs Tassi au paiement (et détection du forfait)
-  const carrier = await ensureCarrierService(admin, shop);
-  if (!carrier.ok) warnings.push(carrier.message);
-
-  return { ok: true, warnings };
+  return updateShopSettings(admin, session.shop, readSettingsForm(await request.formData()));
 };
 
-// ─── Affichage ───────────────────────────────────────────────────────────────
+function readSettingsForm(form: FormData): SettingsForm {
+  return {
+    apiKey: String(form.get("apiKey") ?? ""),
+    pickupPointId: Number(form.get("pickupPointId")),
+    environment: form.get("environment") === "production" ? "production" : "sandbox",
+  };
+}
+
+// ─── View ───────────────────────────────────────────────────────────────────
 
 export default function Settings() {
   const { settings, productionAllowed } = useLoaderData<typeof loader>();
@@ -110,20 +43,7 @@ export default function Settings() {
 
   return (
     <s-page heading="Réglages Tassi">
-      {result && !result.ok && (
-        <s-banner tone="critical" heading="Les réglages n'ont pas été enregistrés">
-          {result.errors.map((e) => (
-            <s-paragraph key={e}>{e}</s-paragraph>
-          ))}
-        </s-banner>
-      )}
-      {result?.ok && (
-        <s-banner tone={result.warnings.length > 0 ? "warning" : "success"} heading="Réglages enregistrés">
-          {result.warnings.map((w) => (
-            <s-paragraph key={w}>{w}</s-paragraph>
-          ))}
-        </s-banner>
-      )}
+      {result && <ResultBanner result={result} />}
 
       <Form method="post">
         <s-section heading="Compte Tassi">
@@ -168,6 +88,32 @@ export default function Settings() {
         </s-button>
       </Form>
     </s-page>
+  );
+}
+
+function ResultBanner({ result }: { result: UpdateSettingsResult }) {
+  if (!result.ok) {
+    return (
+      <s-banner tone="critical" heading="Les réglages n'ont pas été enregistrés">
+        <Paragraphs lines={result.errors} />
+      </s-banner>
+    );
+  }
+
+  return (
+    <s-banner tone={result.warnings.length > 0 ? "warning" : "success"} heading="Réglages enregistrés">
+      <Paragraphs lines={result.warnings} />
+    </s-banner>
+  );
+}
+
+function Paragraphs({ lines }: { lines: string[] }) {
+  return (
+    <>
+      {lines.map((line) => (
+        <s-paragraph key={line}>{line}</s-paragraph>
+      ))}
+    </>
   );
 }
 

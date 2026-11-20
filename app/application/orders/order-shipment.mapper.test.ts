@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { orderToShipmentParams, splitPhone, tassiOptionFromOrder, type ShopifyOrder } from "./orders.server";
+import type { ShopifyOrder } from "../../infrastructure/shopify/types";
+import { orderToShipmentParams, tassiOptionFromOrder } from "./order-shipment.mapper";
 
-// Même structure que la commande #1001 reçue par le webhook (données fictives).
+// Same structure as order #1001 received by the webhook (fake data).
 const ORDER: ShopifyOrder = {
   id: 19021408370887,
   name: "#1001",
@@ -31,17 +32,6 @@ describe("mode de livraison", () => {
   it("ignore une commande livrée autrement", () => {
     expect(tassiOptionFromOrder({ ...ORDER, shipping_lines: [{ code: "Standard", source: "shopify" }] })).toBeNull();
     expect(tassiOptionFromOrder({ ...ORDER, shipping_lines: [] })).toBeNull();
-  });
-});
-
-describe("téléphone", () => {
-  it("sépare l'indicatif du numéro", () => {
-    expect(splitPhone("+2290196493732", "BJ")).toEqual({ phone_prefix: "+229", phone_number: "0196493732" });
-    expect(splitPhone("+33 6 12 34 56 78", "FR")).toEqual({ phone_prefix: "+33", phone_number: "612345678" });
-  });
-
-  it("garde le numéro entier si l'indicatif ne correspond pas au pays", () => {
-    expect(splitPhone("+33612345678", "BJ")).toEqual({ phone_number: "+33612345678" });
   });
 });
 

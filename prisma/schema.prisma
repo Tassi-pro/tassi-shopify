@@ -33,19 +33,19 @@ model Session {
   refreshTokenExpires DateTime?
 }
 
-/// Réglages Tassi d'une boutique Shopify. Une ligne par boutique.
+/// Tassi settings of a Shopify shop. One row per shop.
 model ShopSettings {
-  shop             String   @id              // ex. "atunselabs.myshopify.com"
-  environment      String   @default("sandbox") // "sandbox" ou "production"
-  apiKeyEncrypted  String?                   // clé API Tassi, chiffrée (crypto.server.ts)
-  pickupPointId    Int?                      // point de collecte Tassi du marchand
-  carrierServiceId String?                   // identifiant Shopify du Carrier Service
-  carrierCallbackUrl String?                 // dernière adresse déclarée à Shopify
+  shop             String   @id              // e.g. "atunselabs.myshopify.com"
+  environment      String   @default("sandbox") // "sandbox" or "production"
+  apiKeyEncrypted  String?                   // Tassi API key, encrypted (infrastructure/crypto/secret-cipher.server.ts)
+  pickupPointId    Int?                      // merchant's Tassi pickup point
+  carrierServiceId String?                   // Shopify ID of the Carrier Service
+  carrierCallbackUrl String?                 // last callback URL declared to Shopify
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }
 
-/// Une expédition Tassi créée pour une commande Shopify.
+/// A Tassi shipment created for a Shopify order.
 model TassiShipment {
   id              Int      @id @default(autoincrement())
   shop            String

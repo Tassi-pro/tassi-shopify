@@ -1,22 +1,14 @@
 import type { HeadersFunction, LoaderFunctionArgs } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
+
+import { syncCarrierService } from "../application/carrier-service/ensure-carrier-service.server";
 import { authenticate } from "../shopify.server";
-import { getShopSettings } from "app/tassi/settings.server";
-import { ensureCarrierService } from "app/tassi/carrier.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
 
-  // Si la boutique est configurée, on s'assure que Shopify a la bonne adresse de rappel.
-  const settings = await getShopSettings(session.shop);
-  if (settings.configured) {
-    try {
-      await ensureCarrierService(admin, session.shop);
-    } catch (error) {
-      // Un échec ici ne doit pas empêcher d'afficher l'app : on réessaiera à la prochaine ouverture.
-      console.warn(`[carrier-service] mise à jour de l'adresse impossible pour ${session.shop} :`, error);
-    }
-  }
+  // For a configured shop, makes sure Shopify still has the right callback URL.
+  await syncCarrierService(admin, session.shop);
 
   return null;
 };
