@@ -12,7 +12,12 @@ export interface ShopifyOrder {
   contact_email?: string | null;
   phone?: string | null;
   currency: string;
-  shipping_lines?: Array<{ code?: string | null; title?: string | null; source?: string | null; price?: string | null }>;
+  shipping_lines?: Array<{
+    code?: string | null;
+    title?: string | null;
+    source?: string | null;
+    price?: string | null;
+  }>;
   shipping_address?: {
     first_name?: string | null;
     last_name?: string | null;
@@ -54,8 +59,21 @@ export function tassiOptionFromOrder(order: ShopifyOrder): OptionType | null {
 
 /** Indicatifs des pays couverts par Tassi (README, section 5). */
 const CALLING_CODES: Record<string, string> = {
-  BJ: "+229", TG: "+228", GH: "+233", NG: "+234", CI: "+225", BF: "+226", ML: "+223",
-  NE: "+227", SN: "+221", GN: "+224", FR: "+33", BE: "+32", DE: "+49", ES: "+34", IT: "+39",
+  BJ: "+229",
+  TG: "+228",
+  GH: "+233",
+  NG: "+234",
+  CI: "+225",
+  BF: "+226",
+  ML: "+223",
+  NE: "+227",
+  SN: "+221",
+  GN: "+224",
+  FR: "+33",
+  BE: "+32",
+  DE: "+49",
+  ES: "+34",
+  IT: "+39",
 };
 
 /**
@@ -72,7 +90,7 @@ export function splitPhone(phone: string, countryCode: string): { phone_prefix?:
   return { phone_number: compact };
 }
 
-//  Commande → expédition 
+//  Commande → expédition
 
 function blank(value: unknown): boolean {
   return value === null || value === undefined || String(value).trim() === "";
@@ -91,7 +109,8 @@ export function orderToShipmentParams(
   const email = order.email ?? order.contact_email ?? null;
   const phone = a?.phone ?? order.phone ?? null;
 
-  if (order.currency?.toUpperCase() !== "EUR") problems.push(`La commande est en ${order.currency} : Tassi ne facture qu'en euros.`);
+  if (order.currency?.toUpperCase() !== "EUR")
+    problems.push(`La commande est en ${order.currency} : Tassi ne facture qu'en euros.`);
   if (!a) problems.push("La commande n'a pas d'adresse de livraison.");
   if (a && blank(a.address1)) problems.push("L'adresse de livraison est vide.");
   if (a && blank(a.country_code)) problems.push("Le pays de livraison est manquant.");
@@ -102,7 +121,8 @@ export function orderToShipmentParams(
   if (items.length === 0) problems.push("La commande ne contient aucun article à expédier.");
 
   const grams = items.reduce((sum, item) => sum + Math.max(0, item.grams ?? 0) * item.quantity, 0);
-  if (items.length > 0 && grams <= 0) problems.push("Le poids des articles est nul : renseignez le poids des produits dans Shopify.");
+  if (items.length > 0 && grams <= 0)
+    problems.push("Le poids des articles est nul : renseignez le poids des produits dans Shopify.");
 
   if (problems.length > 0 || !a) return { problems };
 

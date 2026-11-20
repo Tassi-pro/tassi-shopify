@@ -141,13 +141,15 @@ export function tassiRatesToShopify(rates: Rate[], now: Date = new Date()): Shop
     const label = LABELS[rate.option_type] ?? { name: `Tassi ${rate.option_type}`, description: "" };
     const days = typeof rate.estimated_days === "number" && rate.estimated_days > 0 ? rate.estimated_days : null;
 
-    return [{
-      service_name: label.name,
-      service_code: `tassi_${rate.option_type}`,
-      total_price: String(cents),
-      currency: "EUR",
-      description: days ? `${label.description} · environ ${days} jour${days > 1 ? "s" : ""}` : label.description,
-      ...(days ? { min_delivery_date: addDays(now, days), max_delivery_date: addDays(now, days + 2) } : {}),
-    }];
+    return [
+      {
+        service_name: label.name,
+        service_code: `tassi_${rate.option_type}`,
+        total_price: String(cents),
+        currency: "EUR",
+        description: days ? `${label.description} · environ ${days} jour${days > 1 ? "s" : ""}` : label.description,
+        ...(days ? { min_delivery_date: addDays(now, days), max_delivery_date: addDays(now, days + 2) } : {}),
+      },
+    ];
   });
 }

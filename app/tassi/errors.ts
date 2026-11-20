@@ -31,14 +31,22 @@ export class TassiApiError extends TassiError {
 
   get kind(): TassiErrorKind {
     switch (this.status) {
-      case 400: return "invalid_request";
-      case 401: return "authentication";
-      case 403: return "permission";
-      case 404: return "not_found";
-      case 409: return "idempotency";
-      case 422: return "unprocessable";
-      case 429: return "rate_limit";
-      default: return this.status >= 500 ? "server" : "other";
+      case 400:
+        return "invalid_request";
+      case 401:
+        return "authentication";
+      case 403:
+        return "permission";
+      case 404:
+        return "not_found";
+      case 409:
+        return "idempotency";
+      case 422:
+        return "unprocessable";
+      case 429:
+        return "rate_limit";
+      default:
+        return this.status >= 500 ? "server" : "other";
     }
   }
 
@@ -53,9 +61,7 @@ export class TassiApiError extends TassiError {
         if (typeof raw === "string") {
           messages = [raw];
         } else if (Array.isArray(raw)) {
-          messages = raw
-            .filter((m) => ["string", "number", "boolean"].includes(typeof m))
-            .map(String);
+          messages = raw.filter((m) => ["string", "number", "boolean"].includes(typeof m)).map(String);
         }
         const e = (data as Record<string, unknown>).errors;
         if (e && typeof e === "object" && !Array.isArray(e)) {
@@ -66,9 +72,7 @@ export class TassiApiError extends TassiError {
       // Corps non JSON (page HTML d'erreur, par exemple) : on garde le message par défaut.
     }
 
-    const message = messages.length > 0
-      ? messages.join(" ; ")
-      : `Erreur HTTP ${status} renvoyée par l'API Tassi`;
+    const message = messages.length > 0 ? messages.join(" ; ") : `Erreur HTTP ${status} renvoyée par l'API Tassi`;
 
     return new TassiApiError(message, status, messages, errors, body);
   }

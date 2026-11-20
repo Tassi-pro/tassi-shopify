@@ -91,18 +91,19 @@ export async function ensureCarrierService(admin: AdminContext, shop: string): P
   const created = json.data?.carrierServiceCreate;
 
   if (!created?.carrierService || created.userErrors.length > 0) {
-    const reason = created?.userErrors.map((e) => e.message).join(" ")
-      ?? json.errors?.map((e) => e.message).join(" ")
-      ?? "raison inconnue";
+    const reason =
+      created?.userErrors.map((e) => e.message).join(" ") ??
+      json.errors?.map((e) => e.message).join(" ") ??
+      "raison inconnue";
 
     await saveShopSettings(shop, { carrierServiceId: null, carrierCallbackUrl: null });
 
     return {
       ok: false,
       message:
-        "Shopify n'a pas activé le calcul des frais de port Tassi au paiement. "
-        + "Cette fonction demande le forfait Shopify Grow ou supérieur, ou l'option « Carrier Service » "
-        + `ajoutée à votre forfait. Réponse de Shopify : ${reason}`,
+        "Shopify n'a pas activé le calcul des frais de port Tassi au paiement. " +
+        "Cette fonction demande le forfait Shopify Grow ou supérieur, ou l'option « Carrier Service » " +
+        `ajoutée à votre forfait. Réponse de Shopify : ${reason}`,
     };
   }
 

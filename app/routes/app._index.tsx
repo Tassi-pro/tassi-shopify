@@ -14,10 +14,7 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
       await ensureCarrierService(admin, session.shop);
     } catch (error) {
       // Un échec ici ne doit pas empêcher d'afficher l'app : on réessaiera à la prochaine ouverture.
-      console.warn(
-        `[carrier-service] mise à jour de l'adresse impossible pour ${session.shop} :`,
-        error,
-      );
+      console.warn(`[carrier-service] mise à jour de l'adresse impossible pour ${session.shop} :`, error);
     }
   }
 
@@ -29,14 +26,12 @@ export default function Index() {
     <s-page heading="Tassi Livraison">
       <s-section heading="Bienvenue">
         <s-paragraph>
-          Cette application calcule vos frais de port avec Tassi au moment du
-          paiement, crée les expéditions de vos commandes et suit leur
-          livraison.
+          Cette application calcule vos frais de port avec Tassi au moment du paiement, crée les expéditions de vos
+          commandes et suit leur livraison.
         </s-paragraph>
       </s-section>
     </s-page>
   );
 }
 
-export const headers: HeadersFunction = (headersArgs) =>
-  boundary.headers(headersArgs);
+export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);

@@ -94,9 +94,10 @@ describe("Tassi → Shopify", () => {
   const NOW = new Date("2026-11-19T10:00:00Z");
 
   it("convertit total_price en centimes, jamais cost", () => {
-    const [rate] = tassiRatesToShopify([
-      { option_type: "economy", total_price: "11.35", carrier_cost: "11.13", estimated_days: 3 },
-    ], NOW);
+    const [rate] = tassiRatesToShopify(
+      [{ option_type: "economy", total_price: "11.35", carrier_cost: "11.13", estimated_days: 3 }],
+      NOW,
+    );
 
     expect(rate).toEqual({
       service_name: "Tassi Économique",
@@ -117,17 +118,24 @@ describe("Tassi → Shopify", () => {
   });
 
   it("écarte une option au prix illisible plutôt que d'afficher un prix faux", () => {
-    const rates = tassiRatesToShopify([
-      { option_type: "express", total_price: "abc" },
-      { option_type: "standard", total_price: "13.87" },
-    ], NOW);
+    const rates = tassiRatesToShopify(
+      [
+        { option_type: "express", total_price: "abc" },
+        { option_type: "standard", total_price: "13.87" },
+      ],
+      NOW,
+    );
 
     expect(rates.map((r) => r.service_code)).toEqual(["tassi_standard"]);
   });
 });
 
 describe("cache des tarifs", () => {
-  const params = { pickup_point_id: 109, destination: { country_code: "BJ", city: "Parakou" }, package: { weight: 0.9 } };
+  const params = {
+    pickup_point_id: 109,
+    destination: { country_code: "BJ", city: "Parakou" },
+    package: { weight: 0.9 },
+  };
   const value = { rates: [], international: false };
 
   beforeEach(() => clearRatesCache());

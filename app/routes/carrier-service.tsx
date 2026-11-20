@@ -6,11 +6,7 @@ import {
   verifyShopifyHmac,
   type ShopifyRateRequest,
 } from "../tassi/carrier-rates.server";
-import {
-  getCachedRates,
-  ratesCacheKey,
-  setCachedRates,
-} from "../tassi/rates-cache.server";
+import { getCachedRates, ratesCacheKey, setCachedRates } from "../tassi/rates-cache.server";
 import { tassiClientForShop } from "../tassi/settings.server";
 
 /** Aucune option Tassi : le client voit les autres modes de livraison de la boutique. */
@@ -21,9 +17,7 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   // 1. L'appel vient-il bien de Shopify ?
   const signature = request.headers.get("X-Shopify-Hmac-Sha256");
-  if (
-    !verifyShopifyHmac(rawBody, signature, process.env.SHOPIFY_API_SECRET ?? "")
-  ) {
+  if (!verifyShopifyHmac(rawBody, signature, process.env.SHOPIFY_API_SECRET ?? "")) {
     return new Response("Unauthorized", { status: 401 });
   }
 
@@ -36,16 +30,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     const body = JSON.parse(rawBody) as ShopifyRateRequest;
 
     // Au checkout : 4 s maximum et pas de nouvel essai, le client attend.
-    const { client, pickupPointId, environment } = await tassiClientForShop(
-      shop,
-      { timeoutMs: 4000, maxRetries: 0 },
-    );
+    const { client, pickupPointId, environment } = await tassiClientForShop(shop, { timeoutMs: 4000, maxRetries: 0 });
 
     const mapped = shopifyRequestToTassi(body, pickupPointId);
     if ("skip" in mapped) {
-      console.info(
-        `[carrier-service] ${shop} : aucun tarif Tassi (${mapped.skip})`,
-      );
+      console.info(`[carrier-service] ${shop} : aucun tarif Tassi (${mapped.skip})`);
       return noRates();
     }
 
@@ -59,17 +48,12 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     }
 
     const shopifyRates = tassiRatesToShopify(tassiRates.rates ?? []);
-    console.info(
-      `[carrier-service] ${shop} : ${shopifyRates.length} tarif(s) Tassi renvoyé(s)`,
-    );
+    console.info(`[carrier-service] ${shop} : ${shopifyRates.length} tarif(s) Tassi renvoyé(s)`);
 
     return Response.json({ rates: shopifyRates });
   } catch (error) {
     // Boutique non configurée, Tassi injoignable, destination hors zone (422)…
-    console.warn(
-      `[carrier-service] ${shop} : aucun tarif Tassi :`,
-      error instanceof Error ? error.message : error,
-    );
+    console.warn(`[carrier-service] ${shop} : aucun tarif Tassi :`, error instanceof Error ? error.message : error);
     return noRates();
   }
 };

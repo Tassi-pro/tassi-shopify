@@ -23,8 +23,7 @@ function fakeFetch(...prepared: Prepared[]) {
 const json = (status: number, body: unknown, headers: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...headers } });
 
-const header = (call: { init: RequestInit }, name: string) =>
-  (call.init.headers as Record<string, string>)[name];
+const header = (call: { init: RequestInit }, name: string) => (call.init.headers as Record<string, string>)[name];
 
 function makeClient(prepared: Prepared[], options: { maxRetries?: number } = {}) {
   const fake = fakeFetch(...prepared);
@@ -32,7 +31,9 @@ function makeClient(prepared: Prepared[], options: { maxRetries?: number } = {})
   const client = new TassiClient({
     apiKey: "tassi_sec_mkp_test",
     fetch: fake.fn,
-    sleep: async (ms) => { sleeps.push(ms); },
+    sleep: async (ms) => {
+      sleeps.push(ms);
+    },
     ...options,
   });
 
@@ -48,9 +49,14 @@ const RATES = {
 const SHIPMENT = {
   pickup_point_id: 109,
   customer: {
-    firstname: "Awa", lastname: "Diallo", email: "awa@example.com",
-    phone_prefix: "+229", phone_number: "97000000",
-    address: "Carrefour Banikanni", city: "Parakou", country_code: "BJ",
+    firstname: "Awa",
+    lastname: "Diallo",
+    email: "awa@example.com",
+    phone_prefix: "+229",
+    phone_number: "97000000",
+    address: "Carrefour Banikanni",
+    city: "Parakou",
+    country_code: "BJ",
   },
   package: { weight: 1.2, currency: "EUR", items: [{ description: "Pagne", quantity: 2, unit_value: 15 }] },
 };
@@ -88,7 +94,9 @@ describe("transport", () => {
   it("lit un message sous forme de liste", async () => {
     const { client } = makeClient([json(422, { message: ["Name doit être rempli(e)", "City doit être rempli(e)"] })]);
 
-    const error = (await client.request("POST", "/marketplace_module/pickup_points", { body: {} }).catch((e) => e)) as TassiApiError;
+    const error = (await client
+      .request("POST", "/marketplace_module/pickup_points", { body: {} })
+      .catch((e) => e)) as TassiApiError;
 
     expect(error.messages).toEqual(["Name doit être rempli(e)", "City doit être rempli(e)"]);
     expect(error.message).toBe("Name doit être rempli(e) ; City doit être rempli(e)");
@@ -178,7 +186,8 @@ describe("expéditions", () => {
     const { client, calls } = makeClient([]);
 
     const list = await problems(() =>
-      client.createShipment({ ...SHIPMENT, package: { ...SHIPMENT.package, items: [] } }));
+      client.createShipment({ ...SHIPMENT, package: { ...SHIPMENT.package, items: [] } }),
+    );
 
     expect(list).toContain("Le colis doit contenir au moins un article.");
     expect(calls).toHaveLength(0);
@@ -205,7 +214,8 @@ describe("expéditions", () => {
     const { client } = makeClient([]);
 
     const list = await problems(() =>
-      client.createShipment({ ...SHIPMENT, package: { ...SHIPMENT.package, currency: "XOF" } }));
+      client.createShipment({ ...SHIPMENT, package: { ...SHIPMENT.package, currency: "XOF" } }),
+    );
 
     expect(list).toEqual(["Seul l'euro (EUR) est accepté."]);
   });
@@ -220,7 +230,10 @@ describe("expéditions", () => {
   });
 
   it("le prix à afficher est total_price, pas cost", () => {
-    const rates = { rates: [{ option_type: "economy" as const, total_price: "11.35", carrier_cost: "11.13" }], international: false };
+    const rates = {
+      rates: [{ option_type: "economy" as const, total_price: "11.35", carrier_cost: "11.13" }],
+      international: false,
+    };
     const created = {
       shipment: { id: 1, tracking_number: "TRK", status: "created" },
       delivery_options: [{ option_type: "economy" as const, cost: "11.13", route: { id: 611 } }],

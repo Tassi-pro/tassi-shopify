@@ -78,13 +78,16 @@ export const action = async ({ request }: ActionFunctionArgs) => {
       trackingNumber: created.shipment.tracking_number,
       error: null,
     });
-    console.info(`[orders/paid] ${shop} : ${order.name} → expédition Tassi ${created.shipment.id} confirmée (${optionType})`);
+    console.info(
+      `[orders/paid] ${shop} : ${order.name} → expédition Tassi ${created.shipment.id} confirmée (${optionType})`,
+    );
 
     return new Response();
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
-    const temporary = error instanceof TassiNetworkError
-      || (error instanceof TassiApiError && ["server", "rate_limit", "idempotency"].includes(error.kind));
+    const temporary =
+      error instanceof TassiNetworkError ||
+      (error instanceof TassiApiError && ["server", "rate_limit", "idempotency"].includes(error.kind));
 
     await record(shop, order, optionType, { status: "failed", error: message });
     console.warn(`[orders/paid] ${shop} : ${order.name} : échec ${temporary ? "passager" : "définitif"} : ${message}`);

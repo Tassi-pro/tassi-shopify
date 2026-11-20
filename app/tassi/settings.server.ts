@@ -15,7 +15,7 @@ export interface ShopSettingsView {
 }
 
 /** La boutique n'a pas encore saisi sa clé API ou son point de collecte. */
-export class ShopNotConfiguredError extends TassiError { }
+export class ShopNotConfiguredError extends TassiError {}
 
 function asEnvironment(value: string | null | undefined): TassiEnvironment {
   return value === "production" ? "production" : value === "sandbox" ? "sandbox" : defaultTassiEnvironment();

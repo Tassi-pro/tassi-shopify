@@ -159,8 +159,9 @@ export class TassiClient {
     this.maxRetries = options.maxRetries ?? 2;
     this.fetchFn = options.fetch ?? fetch;
     this.sleep = options.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
-    this.userAgent = `tassi-shopify/${VERSION} Node/${process.versions.node}`
-      + (options.userAgentSuffix ? ` ${options.userAgentSuffix}` : "");
+    this.userAgent =
+      `tassi-shopify/${VERSION} Node/${process.versions.node}` +
+      (options.userAgentSuffix ? ` ${options.userAgentSuffix}` : "");
   }
 
   // ── Frais de port ──
@@ -258,11 +259,7 @@ export class TassiClient {
 
   // ── Requête brute ──
 
-  async request<T = Record<string, unknown>>(
-    method: string,
-    path: string,
-    options: RequestOptions = {},
-  ): Promise<T> {
+  async request<T = Record<string, unknown>>(method: string, path: string, options: RequestOptions = {}): Promise<T> {
     const { query = {}, body, idempotencyKey, authenticated = true } = options;
     const retryable = options.retryable ?? (method === "GET" || idempotencyKey !== undefined);
 
@@ -327,9 +324,10 @@ export class TassiClient {
   /** 0,5 s, 1 s, 2 s… plafonné à 8 s, ±20 % d'aléa ; ou le délai Retry-After. */
   private async wait(attempt: number, response: Response | null): Promise<void> {
     const retryAfter = response?.headers.get("Retry-After");
-    const delay = retryAfter && /^\d+$/.test(retryAfter)
-      ? Number(retryAfter) * 1000
-      : Math.min(8000, 500 * 2 ** (attempt - 1)) * (0.8 + Math.random() * 0.4);
+    const delay =
+      retryAfter && /^\d+$/.test(retryAfter)
+        ? Number(retryAfter) * 1000
+        : Math.min(8000, 500 * 2 ** (attempt - 1)) * (0.8 + Math.random() * 0.4);
 
     await this.sleep(Math.min(delay, 30_000));
   }
