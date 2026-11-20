@@ -1,3 +1,4 @@
+import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { PassThrough } from "stream";
 import { renderToPipeableStream } from "react-dom/server";
 import { ServerRouter } from "react-router";
@@ -5,6 +6,14 @@ import { createReadableStreamFromReadable } from "@react-router/node";
 import { type EntryContext } from "react-router";
 import { isbot } from "isbot";
 import { addDocumentResponseHeaders } from "./shopify.server";
+
+/**
+ * fetch() tries each IP address of a host (IPv6 and IPv4) for only 250 ms by default.
+ * On a network without working IPv6 and with a slow IPv4 link, every attempt times out
+ * and calls to Shopify or Tassi fail with ETIMEDOUT. One second per address is enough.
+ */
+const CONNECT_ATTEMPT_TIMEOUT_MS = 1000;
+setDefaultAutoSelectFamilyAttemptTimeout(CONNECT_ATTEMPT_TIMEOUT_MS);
 
 export const streamTimeout = 5000;
 

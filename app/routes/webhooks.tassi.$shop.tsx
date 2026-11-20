@@ -5,6 +5,7 @@ import { decryptSecret } from "../tassi/crypto.server";
 import { TassiSignatureError } from "../tassi/errors";
 import { isNewerStatus, packageUpdateFromEvent } from "../tassi/tassi-events.server";
 import { constructTassiEvent, type TassiEvent } from "../tassi/webhook.server";
+import { syncShopifyFulfillment } from "app/tassi/fulfillment.server";
 
 /**
  * Webhooks Tassi : un colis a changé de statut.
@@ -58,7 +59,7 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
     if (!shipment) {
       console.info(`[tassi-webhook] ${shop} : colis ${update.tassiShipmentId} inconnu de l'app, ignoré`);
     } else if (isNewerStatus(update.happenedAt, shipment.tassiStatusAt)) {
-      await prisma.tassiShipment.update({
+      const updated = await prisma.tassiShipment.update({
         where: { id: shipment.id },
         data: {
           tassiStatus: update.status,
@@ -67,6 +68,15 @@ export const action = async ({ request, params }: ActionFunctionArgs) => {
         },
       });
       console.info(`[tassi-webhook] ${shop} : ${shipment.orderName} → ${update.status}`);
+
+      // Répercussion dans Shopify. En cas d'échec : 500, l'événement n'est pas marqué traité,
+      // et Tassi le renverra plus tard.
+      try {
+        await syncShopifyFulfillment(shop, updated, update.status, update.happenedAt);
+      } catch (error) {
+        console.warn(`[fulfillment] ${shop} : ${shipment.orderName} : échec, Tassi renverra l'événement :`, error);
+        return new Response("Mise à jour Shopify impossible, réessayer", { status: 500 });
+      }
     }
   }
 

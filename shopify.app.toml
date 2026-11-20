@@ -9,7 +9,8 @@ embedded = true
 # write_shipping : proposer les tarifs Tassi au checkout (Carrier Service)
 # read_orders : savoir quand une commande est payée
 # *_merchant_managed_fulfillment_orders : ajouter le numéro de suivi Tassi aux commandes
-scopes = "write_shipping,read_orders,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders"
+# write_fulfillments : publier les événements de suivi (pris en charge, en transit, livré…)
+scopes = "write_shipping,read_orders,read_merchant_managed_fulfillment_orders,write_merchant_managed_fulfillment_orders,write_fulfillments"
 
 [webhooks]
 api_version = "2027-01"

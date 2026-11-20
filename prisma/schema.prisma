@@ -61,6 +61,7 @@ model TassiShipment {
   error           String?
   tassiStatus     String?
   tassiStatusAt   DateTime?
+  shopifyFulfillmentId String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
