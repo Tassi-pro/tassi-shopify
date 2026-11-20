@@ -1,3 +1,12 @@
-.cache
-build
 node_modules
+build
+.react-router
+.shopify
+.husky
+.git
+.env
+.env.*
+*.sqlite
+*.sqlite-journal
+coverage
+scripts
