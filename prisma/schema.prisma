@@ -41,6 +41,9 @@ model ShopSettings {
   pickupPointId    Int?                      // point de collecte Tassi du marchand
   carrierServiceId String?                   // identifiant Shopify du Carrier Service
   carrierCallbackUrl String?                 // dernière adresse déclarée à Shopify
+  tassiWebhookId              Int?
+  tassiWebhookSecretEncrypted String?
+  tassiWebhookUrl             String?
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 }
@@ -56,10 +59,24 @@ model TassiShipment {
   tassiShipmentId Int?
   trackingNumber  String?
   error           String?
+  tassiStatus     String?
+  tassiStatusAt   DateTime?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 
   @@unique([shop, shopifyOrderId])
+  @@index([shop, tassiShipmentId])
+}
+
+/// Événements Tassi déjà traités, pour ignorer les doublons.
+model TassiWebhookEvent {
+  id         Int      @id @default(autoincrement())
+  shop       String
+  eventId    Int
+  type       String
+  receivedAt DateTime @default(now())
+
+  @@unique([shop, eventId])
 }
 
 

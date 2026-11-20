@@ -8,6 +8,7 @@ import { productionAllowed, tassiBaseUrl, type TassiEnvironment } from "../tassi
 import { TassiApiError, TassiNetworkError } from "../tassi/errors";
 import { getShopApiKey, getShopSettings, saveShopSettings } from "../tassi/settings.server";
 import { ensureCarrierService } from "../tassi/carrier.server";
+import { ensureTassiWebhook, resetTassiWebhook } from "app/tassi/tassi-webhook.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
@@ -88,6 +89,13 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<ActionRes
   }
 
   // 3. Enregistrement (la clé n'est réécrite que si le marchand en a saisi une nouvelle)
+  // 3. Enregistrement (la clé n'est réécrite que si le marchand en a saisi une nouvelle)
+  const previous = await getShopSettings(shop);
+  const accountChanged =
+    (newApiKey !== "" && newApiKey !== (await getShopApiKey(shop))) || previous.environment !== environment;
+  if (accountChanged) {
+    await resetTassiWebhook(shop); // l'ancien endpoint appartient à l'autre compte Tassi
+  }
   await saveShopSettings(shop, {
     ...(newApiKey ? { apiKey: newApiKey } : {}),
     pickupPointId,
@@ -97,6 +105,9 @@ export const action = async ({ request }: ActionFunctionArgs): Promise<ActionRes
   // 4. Activation des tarifs Tassi au paiement (et détection du forfait)
   const carrier = await ensureCarrierService(admin, shop);
   if (!carrier.ok) warnings.push(carrier.message);
+
+  const webhookWarning = await ensureTassiWebhook(shop);
+  if (webhookWarning) warnings.push(webhookWarning);
 
   return { ok: true, warnings };
 };

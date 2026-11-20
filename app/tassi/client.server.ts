@@ -244,6 +244,33 @@ export class TassiClient {
     return this.request("GET", `/marketplace_module/pickup_points/${positiveId(id)}`);
   }
 
+  // ── Webhooks ──
+
+  /** Enregistre une URL de webhook. Seule cette réponse contient le secret complet. */
+  async createWebhookEndpoint(
+    input: WebhookEndpointInput,
+    idempotencyKey: string = randomUUID(),
+  ): Promise<{ webhook_endpoint: WebhookEndpoint & { secret: string } }> {
+    return this.request("POST", "/webhook_endpoints", { body: input, idempotencyKey });
+  }
+
+  /** Change l'URL ou les événements ; status "enabled" réactive un endpoint désactivé. */
+  async updateWebhookEndpoint(
+    id: number,
+    input: Partial<WebhookEndpointInput> & { status?: "enabled" | "disabled" },
+  ): Promise<{ webhook_endpoint: WebhookEndpoint }> {
+    return this.request("PATCH", `/webhook_endpoints/${positiveId(id)}`, { body: input });
+  }
+
+  async deleteWebhookEndpoint(id: number): Promise<void> {
+    await this.request("DELETE", `/webhook_endpoints/${positiveId(id)}`);
+  }
+
+  /** Envoie un événement "ping" signé et renvoie la réponse de notre serveur. */
+  async testWebhookEndpoint(id: number): Promise<{ webhook_delivery: Record<string, unknown> }> {
+    return this.request("POST", `/webhook_endpoints/${positiveId(id)}/test`, { retryable: false });
+  }
+
   // ── Wallet ──
 
   /** Les montants du wallet arrivent en nombres : on les convertit en chaînes ("988.65"). */
@@ -409,4 +436,21 @@ function validateShipment(params: CreateShipmentParams, international: boolean):
   }
 
   if (problems.length > 0) throw new TassiValidationError(problems);
+}
+
+export interface WebhookEndpointInput {
+  url: string;
+  description?: string;
+  /** Types d'événements, ou ["*"] pour tous. */
+  enabled_events: string[];
+}
+
+export interface WebhookEndpoint {
+  id: number;
+  url: string;
+  description: string | null;
+  enabled_events: string[];
+  status: "enabled" | "disabled";
+  disabled_reason: string | null;
+  secret_hint: string;
 }
