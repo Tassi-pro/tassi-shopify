@@ -1,6 +1,7 @@
 {
   "name": "tassi-delivery",
   "private": true,
+  "license": "MIT",
   "packageManager": "pnpm@10.28.2",
   "scripts": {
     "build": "react-router build",
@@ -11,6 +12,7 @@
     "config:use": "shopify app config use",
     "env": "shopify app env",
     "test": "vitest run",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "start": "react-router-serve ./build/server/index.js",
     "docker-start": "npm run setup && npm run start",
     "setup": "prisma generate && prisma migrate deploy",

@@ -3,6 +3,7 @@
  *
  * Shopify may deliver the same event several times, and retries it when the app
  * answers with an error. Idempotency keys guarantee no duplicate is ever created.
+ * A merchant retry (after fixing the order) starts a new attempt, with new keys.
  */
 import { createLogger, errorMessage } from "../../infrastructure/logging/logger.server";
 import {
@@ -11,40 +12,67 @@ import {
   type OrderRef,
 } from "../../infrastructure/persistence/shipment.repository.server";
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
-import type { TassiClientTuning } from "../../infrastructure/tassi/client.server";
+import type { TassiClient } from "../../infrastructure/tassi/client.server";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
 import { idempotencyKeyForOrder } from "../../infrastructure/tassi/idempotency";
-import { findOption } from "../../infrastructure/tassi/types";
+import { findOption, type CreateShipmentParams } from "../../infrastructure/tassi/types";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
-import { orderToShipmentParams, tassiOptionFromOrder } from "./order-shipment.mapper";
-
-/** Shopify waits about 5 s for a webhook answer: one quick retry at most. */
-const WEBHOOK_TUNING: TassiClientTuning = { timeoutMs: 4000, maxRetries: 1 };
+import {
+  orderToShipmentParams,
+  productsWithoutHsCode,
+  shippedVariantIds,
+  tassiOptionFromOrder,
+} from "./order-shipment.mapper";
+import { SHOPIFY_WEBHOOK_TUNING } from "./webhook-tuning";
 
 /**
- * - not_tassi / already_shipped: nothing to do.
+ * - not_tassi / already_shipped / cancelled: nothing to do.
  * - shipped: the shipment is confirmed.
  * - rejected: definitive failure, recorded for the merchant.
  * - retry_later: transient failure (network, Tassi unavailable): Shopify should resend the event.
  */
-export type ShipPaidOrderOutcome = "not_tassi" | "already_shipped" | "shipped" | "rejected" | "retry_later";
+export type ShipPaidOrderOutcome =
+  "not_tassi" | "already_shipped" | "cancelled" | "shipped" | "rejected" | "retry_later";
+
+/** Reads the HS code of product variants in Shopify. Optional: without it, no HS code is sent. */
+export type HsCodeLookup = (variantIds: string[]) => Promise<Map<string, string>>;
+
+interface Attempt {
+  ref: OrderRef;
+  order: ShopifyOrder;
+  /** Creation attempt: part of the idempotency keys. */
+  number: number;
+  findHsCodes?: HsCodeLookup;
+}
 
 const logger = createLogger("orders/paid");
 
-export async function shipPaidOrder(shop: string, order: ShopifyOrder): Promise<ShipPaidOrderOutcome> {
+export async function shipPaidOrder(
+  shop: string,
+  order: ShopifyOrder,
+  findHsCodes?: HsCodeLookup,
+): Promise<ShipPaidOrderOutcome> {
   const optionType = tassiOptionFromOrder(order);
   if (!optionType) return "not_tassi";
+
+  // A resent event for an order cancelled in the meantime: shipping it would hold funds for nothing.
+  if (order.cancelled_at) {
+    logger.info(`${shop} : ${order.name} annulée, aucune expédition créée`);
+    return "cancelled";
+  }
 
   const ref: OrderRef = { shop, shopifyOrderId: String(order.id), orderName: order.name, optionType };
 
   const existing = await findShipment(shop, ref.shopifyOrderId);
-  if (existing?.status === "confirmed") {
-    logger.info(`${shop} : ${order.name} déjà expédiée (Tassi ${existing.tassiShipmentId}), ignorée`);
-    return "already_shipped";
+  if (existing?.status === "confirmed" || existing?.status === "cancelled") {
+    logger.info(
+      `${shop} : ${order.name} déjà traitée (Tassi ${existing.tassiShipmentId}, ${existing.status}), ignorée`,
+    );
+    return existing.status === "cancelled" ? "cancelled" : "already_shipped";
   }
 
   try {
-    return await createAndConfirmShipment(ref, order);
+    return await createAndConfirmShipment({ ref, order, number: existing?.attempt ?? 1, findHsCodes });
   } catch (error) {
     const message = errorMessage(error);
     const temporary = isTemporaryTassiFailure(error);
@@ -56,17 +84,25 @@ export async function shipPaidOrder(shop: string, order: ShopifyOrder): Promise<
   }
 }
 
-async function createAndConfirmShipment(ref: OrderRef, order: ShopifyOrder): Promise<ShipPaidOrderOutcome> {
+async function createAndConfirmShipment(attempt: Attempt): Promise<ShipPaidOrderOutcome> {
+  const { ref, order, number } = attempt;
   const { shop, shopifyOrderId, optionType } = ref;
-  const { client, pickupPointId } = await tassiContextForShop(shop, WEBHOOK_TUNING);
+  const { client, pickupPointId } = await tassiContextForShop(shop, SHOPIFY_WEBHOOK_TUNING);
 
-  const mapped = orderToShipmentParams(order, pickupPointId);
+  const hsCodes = await loadHsCodes(attempt);
+  const mapped = orderToShipmentParams(order, pickupPointId, hsCodes);
   if ("problems" in mapped) {
     return reject(ref, { error: mapped.problems.join(" ") }, `non expédiée : ${mapped.problems.join(" ")}`);
   }
 
+  const missingHsCodes = productsWithoutHsCode(order, hsCodes);
+  if (missingHsCodes.length > 0 && (await isInternational(client, mapped.params))) {
+    const error = missingHsCodeMessage(missingHsCodes);
+    return reject(ref, { error }, error);
+  }
+
   const created = await client.createShipment(mapped.params, {
-    idempotencyKey: idempotencyKeyForOrder(shopifyOrderId, "create"),
+    idempotencyKey: idempotencyKeyForOrder(shopifyOrderId, "create", number),
   });
 
   // The customer paid for this option at checkout: confirm that one, never another.
@@ -75,7 +111,7 @@ async function createAndConfirmShipment(ref: OrderRef, order: ShopifyOrder): Pro
     const error = `L'option ${optionType} n'est plus proposée par Tassi pour cette adresse.`;
     return reject(ref, { error, tassiShipmentId: created.shipment.id }, error);
   }
-  await client.confirmShipment(option.route.id, idempotencyKeyForOrder(shopifyOrderId, "confirm"));
+  await client.confirmShipment(option.route.id, idempotencyKeyForOrder(shopifyOrderId, "confirm", number));
 
   await recordShipment(ref, {
     status: "confirmed",
@@ -86,6 +122,45 @@ async function createAndConfirmShipment(ref: OrderRef, order: ShopifyOrder): Pro
   logger.info(`${shop} : ${order.name} → expédition Tassi ${created.shipment.id} confirmée (${optionType})`);
 
   return "shipped";
+}
+
+/** A failed lookup must not block the shipment: Tassi only needs HS codes across borders. */
+async function loadHsCodes({ ref, order, findHsCodes }: Attempt): Promise<Map<string, string>> {
+  if (!findHsCodes) return new Map();
+
+  try {
+    return await findHsCodes(shippedVariantIds(order));
+  } catch (error) {
+    logger.warn(`${ref.shop} : ${ref.orderName} : codes SH illisibles dans Shopify :`, errorMessage(error));
+    return new Map();
+  }
+}
+
+/**
+ * Asks Tassi whether the parcel crosses a border (the rates answer says so).
+ * When Tassi cannot tell, the shipment goes ahead and Tassi decides.
+ */
+async function isInternational(client: TassiClient, params: CreateShipmentParams): Promise<boolean> {
+  const customer = params.customer;
+  if (!customer?.country_code || !params.pickup_point_id) return false;
+
+  try {
+    const rates = await client.getRates({
+      pickup_point_id: params.pickup_point_id,
+      destination: { country_code: customer.country_code, ...(customer.city ? { city: customer.city } : {}) },
+      package: { weight: params.package.weight },
+    });
+    return rates.international === true;
+  } catch {
+    return false;
+  }
+}
+
+function missingHsCodeMessage(products: string[]): string {
+  return (
+    `Envoi international : le code SH (code douanier) manque pour ${products.join(", ")}. ` +
+    "Renseignez-le dans Shopify, sur la fiche produit, rubrique Informations douanières, puis réessayez."
+  );
 }
 
 async function reject(

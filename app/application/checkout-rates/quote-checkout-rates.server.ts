@@ -1,17 +1,18 @@
 /**
  * Use case: Shopify asks for shipping rates at checkout.
  *
- * Never throws: on any problem (shop not configured, Tassi unreachable,
- * destination out of zone…) it returns no rate, and the customer simply sees
- * the shop's other delivery methods.
+ * Never throws. When Tassi does not answer in time, the merchant's fallback rate is
+ * returned, if one is set. On any other problem (shop not configured, destination out
+ * of zone…) no rate is returned, and the customer sees the shop's other delivery methods.
  */
 import { getCachedRates, ratesCacheKey, setCachedRates } from "../../infrastructure/cache/rates-cache.server";
 import { createLogger, errorMessage } from "../../infrastructure/logging/logger.server";
 import type { ShopifyRate, ShopifyRateRequest } from "../../infrastructure/shopify/types";
 import type { TassiClientTuning } from "../../infrastructure/tassi/client.server";
 import type { RatesParams, RatesResponse } from "../../infrastructure/tassi/types";
+import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
 import { tassiContextForShop, type ShopTassiContext } from "../shop-settings/shop-settings.server";
-import { shopifyRequestToTassi, tassiRatesToShopify } from "./checkout-rates.mapper";
+import { fallbackShopifyRate, shopifyRequestToTassi, tassiRatesToShopify } from "./checkout-rates.mapper";
 
 /** The customer is waiting: 4 s at most and no retry. */
 const CHECKOUT_TUNING: TassiClientTuning = { timeoutMs: 4000, maxRetries: 0 };
@@ -19,25 +20,41 @@ const CHECKOUT_TUNING: TassiClientTuning = { timeoutMs: 4000, maxRetries: 0 };
 const logger = createLogger("carrier-service");
 
 export async function quoteCheckoutRates(shop: string, request: ShopifyRateRequest): Promise<ShopifyRate[]> {
+  let tassi: ShopTassiContext;
   try {
-    const tassi = await tassiContextForShop(shop, CHECKOUT_TUNING);
+    tassi = await tassiContextForShop(shop, CHECKOUT_TUNING);
+  } catch (error) {
+    logger.warn(`${shop} : aucun tarif Tassi :`, errorMessage(error));
+    return [];
+  }
 
-    const mapped = shopifyRequestToTassi(request, tassi.pickupPointId);
-    if ("skip" in mapped) {
-      logger.info(`${shop} : aucun tarif Tassi (${mapped.skip})`);
-      return [];
-    }
-    logger.info(`${shop} : envoyé à Tassi :`, JSON.stringify(mapped.params));
+  const mapped = shopifyRequestToTassi(request, tassi.pickupPointId);
+  if ("skip" in mapped) {
+    logger.info(`${shop} : aucun tarif Tassi (${mapped.skip})`);
+    return [];
+  }
+  logger.info(`${shop} : envoyé à Tassi :`, JSON.stringify(mapped.params));
 
+  try {
     const tassiRates = await fetchRatesWithCache(shop, tassi, mapped.params);
     const shopifyRates = tassiRatesToShopify(tassiRates.rates ?? []);
     logger.info(`${shop} : ${shopifyRates.length} tarif(s) Tassi renvoyé(s)`);
 
     return shopifyRates;
   } catch (error) {
-    logger.warn(`${shop} : aucun tarif Tassi :`, errorMessage(error));
-    return [];
+    return ratesWhenTassiFailed(shop, tassi.fallbackRateCents, error);
   }
+}
+
+/** Tassi slow or down: the fallback rate keeps Tassi delivery available. Any other error: no rate. */
+function ratesWhenTassiFailed(shop: string, fallbackRateCents: number | null, error: unknown): ShopifyRate[] {
+  if (isTemporaryTassiFailure(error) && fallbackRateCents !== null) {
+    logger.warn(`${shop} : Tassi n'a pas répondu à temps, frais de secours renvoyés :`, errorMessage(error));
+    return [fallbackShopifyRate(fallbackRateCents)];
+  }
+
+  logger.warn(`${shop} : aucun tarif Tassi :`, errorMessage(error));
+  return [];
 }
 
 async function fetchRatesWithCache(

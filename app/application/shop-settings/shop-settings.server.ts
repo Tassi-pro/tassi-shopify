@@ -2,6 +2,7 @@
  * Read side of the shop settings: what the settings page shows, and the Tassi
  * client built from the shop's own key and environment.
  */
+import { fromCents } from "../../domain/money";
 import type { TassiEnvironment } from "../../domain/tassi-environment";
 import { tassiBaseUrl } from "../../infrastructure/config/env.server";
 import { maskSecret } from "../../infrastructure/crypto/secret-cipher.server";
@@ -16,6 +17,10 @@ export interface ShopSettingsView {
   pickupPointId: number | null;
   carrierServiceId: string | null;
   carrierCallbackUrl: string | null;
+  /** Fallback checkout rate, e.g. "5.50". null: none. */
+  fallbackRate: string | null;
+  /** Tassi knows where to send the package statuses. */
+  trackingActive: boolean;
   configured: boolean;
 }
 
@@ -23,6 +28,7 @@ export interface ShopTassiContext {
   client: TassiClient;
   pickupPointId: number;
   environment: TassiEnvironment;
+  fallbackRateCents: number | null;
 }
 
 /** The shop has not entered its API key or its pickup point yet. */
@@ -48,18 +54,21 @@ export async function getShopSettingsView(shop: string): Promise<ShopSettingsVie
     pickupPointId: settings.pickupPointId,
     carrierServiceId: settings.carrierServiceId,
     carrierCallbackUrl: settings.carrierCallbackUrl,
+    fallbackRate: settings.fallbackRateCents === null ? null : fromCents(settings.fallbackRateCents),
+    trackingActive: settings.tassiWebhook !== null,
     configured: isShopConfigured(settings),
   };
 }
 
 /** Builds the shop's Tassi client. Throws ShopNotConfiguredError when settings are missing. */
 export async function tassiContextForShop(shop: string, tuning: TassiClientTuning = {}): Promise<ShopTassiContext> {
-  const { apiKey, pickupPointId, environment } = await findShopSettings(shop);
+  const { apiKey, pickupPointId, environment, fallbackRateCents } = await findShopSettings(shop);
   if (!apiKey || !pickupPointId) throw new ShopNotConfiguredError(shop);
 
   return {
     client: new TassiClient({ apiKey, baseUrl: tassiBaseUrl(environment), ...tuning }),
     pickupPointId,
     environment,
+    fallbackRateCents,
   };
 }

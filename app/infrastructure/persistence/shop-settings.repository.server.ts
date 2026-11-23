@@ -18,6 +18,8 @@ export interface ShopSettings {
   pickupPointId: number | null;
   carrierServiceId: string | null;
   carrierCallbackUrl: string | null;
+  /** Rate shown at checkout when Tassi does not answer in time, in cents. null: none. */
+  fallbackRateCents: number | null;
   /** Webhook endpoint registered on the shop's Tassi account, null when there is none. */
   tassiWebhook: TassiWebhookRegistration | null;
 }
@@ -36,6 +38,7 @@ export interface ShopSettingsPatch {
   environment?: TassiEnvironment;
   carrierServiceId?: string | null;
   carrierCallbackUrl?: string | null;
+  fallbackRateCents?: number | null;
   tassiWebhookId?: number | null;
   tassiWebhookSecret?: string | null;
   tassiWebhookUrl?: string | null;
@@ -52,6 +55,7 @@ export async function findShopSettings(shop: string): Promise<ShopSettings> {
     pickupPointId: row?.pickupPointId ?? null,
     carrierServiceId: row?.carrierServiceId ?? null,
     carrierCallbackUrl: row?.carrierCallbackUrl ?? null,
+    fallbackRateCents: row?.fallbackRateCents ?? null,
     tassiWebhook:
       row?.tassiWebhookId != null && row.tassiWebhookSecretEncrypted
         ? {

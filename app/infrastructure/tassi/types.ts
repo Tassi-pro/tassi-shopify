@@ -90,6 +90,17 @@ export interface CreateShipmentParams {
 
 export type TassiRecord = Record<string, unknown>;
 
+/** Known values: "pending", "generated", "printed", "cancelled". */
+export type ShippingLabelStatus = string;
+
+export interface ShippingLabel {
+  id: number;
+  status: ShippingLabelStatus;
+  /** PDF link, no API key needed. Expires after 2 h: read it when showing it, never store it. */
+  download_url?: string | null;
+  [key: string]: unknown;
+}
+
 export type WebhookEndpointStatus = "enabled" | "disabled";
 
 export interface WebhookEndpointInput {

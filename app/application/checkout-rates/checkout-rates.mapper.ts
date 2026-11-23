@@ -9,6 +9,7 @@ import type { ShopifyRate, ShopifyRateRequest } from "../../infrastructure/shopi
 import type { Rate, RatesParams } from "../../infrastructure/tassi/types";
 
 const TASSI_CURRENCY = "EUR";
+const FALLBACK_OPTION = "standard";
 /** Shopify shows a delivery window: from the Tassi estimate to a couple of days later. */
 const DELIVERY_WINDOW_EXTRA_DAYS = 2;
 
@@ -87,6 +88,21 @@ function toShopifyRate(rate: Rate, cents: number, now: Date): ShopifyRate {
     ...(days
       ? { min_delivery_date: addDays(now, days), max_delivery_date: addDays(now, days + DELIVERY_WINDOW_EXTRA_DAYS) }
       : {}),
+  };
+}
+
+/**
+ * The merchant's fallback rate, shown when Tassi does not answer in time.
+ * Its service code is the standard option's: if the customer picks it, the paid order
+ * still ships with Tassi standard, at the price Tassi charges then.
+ */
+export function fallbackShopifyRate(cents: number): ShopifyRate {
+  return {
+    service_name: "Livraison Tassi",
+    service_code: toServiceCode(FALLBACK_OPTION),
+    total_price: String(cents),
+    currency: TASSI_CURRENCY,
+    description: "Livraison à domicile par Tassi",
   };
 }
 

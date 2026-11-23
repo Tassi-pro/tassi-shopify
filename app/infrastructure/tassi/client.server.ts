@@ -13,6 +13,7 @@ import type {
   CreateShipmentResponse,
   RatesParams,
   RatesResponse,
+  ShippingLabel,
   TassiRecord,
   WebhookEndpoint,
   WebhookEndpointInput,
@@ -67,8 +68,11 @@ interface RequestOptions {
   retryable?: boolean;
 }
 
+/** A secret key, with no inner space or line break (it would end up, in clear, in a header error). */
 export function isSecretApiKey(apiKey: string): boolean {
-  return apiKey.trim().startsWith(SECRET_KEY_PREFIX);
+  const key = apiKey.trim();
+
+  return key.startsWith(SECRET_KEY_PREFIX) && /^[A-Za-z0-9_-]+$/.test(key);
 }
 
 export class TassiClient {
@@ -146,8 +150,8 @@ export class TassiClient {
   }
 
   /** Most recent label ready to print, or null. The link expires after 2 h. */
-  async latestLabel(packageId: number): Promise<TassiRecord | null> {
-    const data = await this.request<{ shipping_labels?: TassiRecord[] }>(
+  async latestLabel(packageId: number): Promise<ShippingLabel | null> {
+    const data = await this.request<{ shipping_labels?: ShippingLabel[] }>(
       "GET",
       `/packages/${assertPositiveId(packageId)}/shipping_labels`,
     );

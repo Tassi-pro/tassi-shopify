@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fromCents, normalizeAmount, toCents } from "./money";
+import { fromCents, normalizeAmount, parseAmountInput, toCents } from "./money";
 
 describe("montants", () => {
   it("convertit en centimes", () => {
@@ -27,5 +27,21 @@ describe("montants", () => {
     expect(normalizeAmount(0.1 + 0.2)).toBe("0.30");
     expect(normalizeAmount("74.5")).toBe("74.5");
     expect(normalizeAmount(null)).toBeNull();
+  });
+});
+
+describe("parseAmountInput", () => {
+  it("accepts the ways a merchant types an amount", () => {
+    expect(parseAmountInput("5")).toBe(500);
+    expect(parseAmountInput("5,5")).toBe(550);
+    expect(parseAmountInput(" 12.90 ")).toBe(1290);
+    expect(parseAmountInput("0")).toBe(0);
+  });
+
+  it("rejects anything else", () => {
+    expect(parseAmountInput("")).toBeNull();
+    expect(parseAmountInput("-3")).toBeNull();
+    expect(parseAmountInput("abc")).toBeNull();
+    expect(parseAmountInput("1.999")).toBeNull();
   });
 });

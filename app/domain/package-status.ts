@@ -31,7 +31,16 @@ const SHIPPED_STATUSES = new Set([
   "confirm_delivered",
 ]);
 
+/** A carrier accepted the shipment but has not picked it up yet: Tassi has generated the label. */
+const ACCEPTED_STATUSES = new Set(["confirmed", "label_printed", "awaiting_pickup"]);
+
 const DELIVERED_STATUSES = new Set(["delivered", "confirm_delivered"]);
+
+/**
+ * Tassi ended the shipment before any pickup (carrier refused the route, Tassi cancelled it):
+ * it will never leave, a new shipment is needed.
+ */
+const ENDED_BEFORE_PICKUP_STATUSES = new Set(["route_rejected", "cancelled"]);
 
 /** Statuses that need the merchant's attention. */
 const PROBLEM_STATUSES = new Set(["exception", "cancelled", "route_rejected", "returned"]);
@@ -45,8 +54,17 @@ export function isShipped(status: string): boolean {
   return SHIPPED_STATUSES.has(status);
 }
 
+/** From this point on, a carrier took the shipment and its label can be printed. */
+export function isAcceptedByCarrier(status: string): boolean {
+  return ACCEPTED_STATUSES.has(status) || isShipped(status);
+}
+
 export function isDelivered(status: string): boolean {
   return DELIVERED_STATUSES.has(status);
+}
+
+export function isEndedBeforePickup(status: string): boolean {
+  return ENDED_BEFORE_PICKUP_STATUSES.has(status);
 }
 
 export function isProblem(status: string): boolean {

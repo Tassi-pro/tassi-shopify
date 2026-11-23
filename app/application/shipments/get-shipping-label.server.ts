@@ -1,0 +1,64 @@
+/**
+ * Use case: the merchant wants to print the shipping label of a shipment.
+ *
+ * Tassi generates the label once a carrier accepted the shipment. Its PDF link expires
+ * after 2 hours, so it is fetched each time the page opens and never stored.
+ */
+import { createLogger } from "../../infrastructure/logging/logger.server";
+import { findShopShipment, type ShipmentRow } from "../../infrastructure/persistence/shipment.repository.server";
+import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
+import { tassiContextForShop } from "../shop-settings/shop-settings.server";
+import { endedBeforePickup } from "./shipment-retry";
+
+export type ShippingLabelResult =
+  | { status: "ready"; orderName: string; downloadUrl: string }
+  /** No printable label yet: the carrier has not accepted the shipment. */
+  | { status: "not_ready"; orderName: string }
+  /** The shipment cannot have a label (failed, cancelled, never sent to Tassi). */
+  | { status: "unavailable"; orderName: string; reason: string }
+  | { status: "unreachable"; orderName: string }
+  | { status: "not_found" };
+
+const logger = createLogger("shipping-label");
+
+/** Only a shipment that exists on Tassi and is still active can have a label. */
+export function canHaveLabel(shipment: Pick<ShipmentRow, "status" | "tassiShipmentId">): boolean {
+  return shipment.status === "confirmed" && shipment.tassiShipmentId !== null;
+}
+
+export async function getShippingLabel(shop: string, shipmentId: number): Promise<ShippingLabelResult> {
+  const shipment = Number.isInteger(shipmentId) ? await findShopShipment(shop, shipmentId) : null;
+  if (!shipment) return { status: "not_found" };
+
+  const { orderName } = shipment;
+  if (!canHaveLabel(shipment) || shipment.tassiShipmentId === null) {
+    return { status: "unavailable", orderName, reason: unavailableReason(shipment.status) };
+  }
+  if (endedBeforePickup(shipment)) {
+    return {
+      status: "unavailable",
+      orderName,
+      reason: "Cette expédition a pris fin avant l'enlèvement. Relancez-la depuis la page Expéditions.",
+    };
+  }
+
+  try {
+    const { client } = await tassiContextForShop(shop);
+    const label = await client.latestLabel(shipment.tassiShipmentId);
+
+    return label?.download_url
+      ? { status: "ready", orderName, downloadUrl: label.download_url }
+      : { status: "not_ready", orderName };
+  } catch (error) {
+    if (!isTemporaryTassiFailure(error)) throw error;
+    logger.warn(`${shop} : ${orderName} : Tassi injoignable :`, error);
+    return { status: "unreachable", orderName };
+  }
+}
+
+function unavailableReason(status: string): string {
+  if (status === "cancelled") return "L'expédition a été annulée.";
+  if (status === "failed") return "Tassi n'a pas créé cette expédition.";
+
+  return "Cette expédition n'existe pas chez Tassi.";
+}

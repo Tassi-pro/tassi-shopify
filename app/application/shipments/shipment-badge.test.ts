@@ -10,6 +10,13 @@ describe("shipmentBadge", () => {
     });
   });
 
+  it("shows « Annulée » once the order was cancelled", () => {
+    expect(shipmentBadge({ status: "cancelled", tassiStatus: "in_transit" })).toEqual({
+      label: "Annulée",
+      tone: "neutral",
+    });
+  });
+
   it("shows « Confirmée » until Tassi sends something", () => {
     expect(shipmentBadge({ status: "confirmed", tassiStatus: null })).toEqual({ label: "Confirmée", tone: "info" });
   });

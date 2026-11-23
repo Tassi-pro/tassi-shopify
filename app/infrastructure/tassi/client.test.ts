@@ -83,6 +83,12 @@ describe("transport", () => {
     expect(() => new TassiClient({ apiKey: "tassi_pub_123" })).toThrow(/clé secrète/);
   });
 
+  it("refuse une clé collée avec un retour à la ligne, sans la recopier dans l'erreur", () => {
+    const pasted = "tassi_sec_mkp_abc\ntassi_sec_mkp_def";
+    expect(() => new TassiClient({ apiKey: pasted })).toThrow(/clé secrète/);
+    expect(() => new TassiClient({ apiKey: pasted })).not.toThrow(/abc/);
+  });
+
   it("transforme une erreur de l'API en TassiApiError", async () => {
     const { client } = makeClient([json(422, { message: "No route available (no_carrier_for_segments)", errors: {} })]);
 

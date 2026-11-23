@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { gramsToParcelKg, totalShippableGrams } from "./weight";
+import { gramsToParcelKg, totalShippableGrams, weightToGrams } from "./weight";
 
 const ITEMS = [
   { quantity: 2, grams: 450, requires_shipping: true },
@@ -17,5 +17,14 @@ describe("poids du colis", () => {
 
   it("renvoie 0 quand il n'y a rien à peser", () => {
     expect(gramsToParcelKg(0)).toBe(0);
+  });
+});
+
+describe("weightToGrams", () => {
+  it("converts Shopify weight units", () => {
+    expect(weightToGrams({ value: 1.2, unit: "KILOGRAMS" })).toBe(1200);
+    expect(weightToGrams({ value: 1, unit: "POUNDS" })).toBe(454);
+    expect(weightToGrams({ value: 0, unit: "GRAMS" })).toBe(0);
+    expect(weightToGrams(null)).toBe(0);
   });
 });

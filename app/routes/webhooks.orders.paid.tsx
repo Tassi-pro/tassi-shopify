@@ -8,13 +8,19 @@
 import type { ActionFunctionArgs } from "react-router";
 
 import { shipPaidOrder } from "../application/orders/ship-paid-order.server";
+import { findHsCodes } from "../infrastructure/shopify/product-customs.gateway.server";
 import type { ShopifyOrder } from "../infrastructure/shopify/types";
 import { authenticate } from "../shopify.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { shop, payload } = await authenticate.webhook(request);
+  const { shop, payload, admin } = await authenticate.webhook(request);
 
-  const outcome = await shipPaidOrder(shop, payload as ShopifyOrder);
+  // No admin context when the shop has no session left: the shipment goes without HS codes.
+  const outcome = await shipPaidOrder(
+    shop,
+    payload as ShopifyOrder,
+    admin ? (variantIds) => findHsCodes(admin, variantIds) : undefined,
+  );
 
   return outcome === "retry_later" ? new Response("Erreur passagère, réessayer", { status: 500 }) : new Response();
 };

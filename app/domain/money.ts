@@ -41,6 +41,21 @@ export function fromCents(cents: number): string {
   return `${sign}${units}.${remainder}`;
 }
 
+/**
+ * Amount typed by a merchant ("5", "5.5", "5,50") → cents.
+ * null when it is not a positive amount with at most two decimals.
+ */
+export function parseAmountInput(text: string): number | null {
+  const normalized = text.trim().replace(",", ".");
+  if (normalized === "" || normalized.startsWith("-")) return null;
+
+  try {
+    return toCents(normalized);
+  } catch {
+    return null;
+  }
+}
+
 /** Converts an amount received from the API (string or number) into a string such as "988.65". */
 export function normalizeAmount(value: unknown): string | null {
   if (value === null || value === undefined) return null;

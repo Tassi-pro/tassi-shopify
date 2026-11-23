@@ -41,6 +41,7 @@ model ShopSettings {
   pickupPointId    Int?                      // merchant's Tassi pickup point
   carrierServiceId String?                   // Shopify ID of the Carrier Service
   carrierCallbackUrl String?                 // last callback URL declared to Shopify
+  fallbackRateCents Int?                      // rate shown at checkout when Tassi does not answer in time; null: none
   tassiWebhookId              Int?
   tassiWebhookSecretEncrypted String?
   tassiWebhookUrl             String?
@@ -62,6 +63,7 @@ model TassiShipment {
   tassiStatus     String?
   tassiStatusAt   DateTime?
   shopifyFulfillmentId String?
+  attempt         Int      @default(1)        // creation attempt; a retry needs new idempotency keys
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
 

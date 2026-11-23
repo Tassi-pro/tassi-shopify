@@ -19,6 +19,22 @@ describe("erreurs", () => {
     expect(e.message).toBe("Nom manquant ; 42");
   });
 
+  it("ajoute le détail des erreurs, qui porte la vraie raison", () => {
+    // Real sandbox answer for an international parcel without HS code.
+    const e = TassiApiError.fromResponse(
+      400,
+      JSON.stringify({
+        message: "Package invalid",
+        errors: { base: ["chaque article doit porter un code SH à l'international"], weight: ["doit être positif"] },
+        model: "Package",
+      }),
+    );
+
+    expect(e.message).toBe(
+      "Package invalid : chaque article doit porter un code SH à l'international ; weight : doit être positif",
+    );
+  });
+
   it("gère un corps qui n'est pas du JSON", () => {
     const e = TassiApiError.fromResponse(502, "<html>Bad gateway</html>");
 

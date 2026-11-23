@@ -10,6 +10,25 @@ const PAYLOAD =
   '{"id":4812,"type":"package.delivered","created_at":"2026-11-11T14:32:05Z","data":{"object":{"object":"package","id":22,"status":"delivered","updated_at":"2026-11-11T14:32:04.000Z"}}}';
 const header = (secret = SECRET, t = NOW) => `t=${t},v1=${signTassiPayload(PAYLOAD, t, secret)}`;
 
+// Test vector published at https://docs.tassi.pro/fr/webhooks/signatures ("Tester votre vérification").
+const DOCS_TIMESTAMP = 1794407525;
+const DOCS_BODY =
+  '{"id":4812,"type":"package.delivered","created_at":"2026-11-11T14:32:05Z","data":{"object":{"object":"package","id":22,"tracking_number":"TRK_0D71B5A9E0AAD29F","status":"delivered","previous_status":"out_for_delivery"}}}';
+const DOCS_HEADER = `t=${DOCS_TIMESTAMP},v1=689412a880a8aaacdc601e0ee77bdb8cbc3500c6491489d6c085dc9a86c90b2c`;
+
+describe("exemple de la documentation Tassi", () => {
+  it("accepte l'exemple publié", () => {
+    expect(() => verifyTassiSignature(DOCS_BODY, DOCS_HEADER, SECRET, { now: DOCS_TIMESTAMP })).not.toThrow();
+  });
+
+  it("refuse le même corps modifié d'un seul caractère", () => {
+    const tampered = DOCS_BODY.replace('"id":22', '"id":23');
+    expect(() => verifyTassiSignature(tampered, DOCS_HEADER, SECRET, { now: DOCS_TIMESTAMP })).toThrow(
+      TassiSignatureError,
+    );
+  });
+});
+
 describe("webhooks", () => {
   it("calcule la même signature que openssl (et que la lib PHP)", () => {
     expect(signTassiPayload(PAYLOAD, NOW, SECRET)).toBe(

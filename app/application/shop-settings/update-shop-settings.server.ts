@@ -7,6 +7,7 @@
  * 4. Enable the Tassi rates at checkout (and detect an ineligible Shopify plan).
  * 5. Register the webhook that brings the package statuses back from Tassi.
  */
+import { parseAmountInput } from "../../domain/money";
 import type { TassiEnvironment } from "../../domain/tassi-environment";
 import { isProductionAllowed, tassiBaseUrl } from "../../infrastructure/config/env.server";
 import { findShopSettings, saveShopSettings } from "../../infrastructure/persistence/shop-settings.repository.server";
@@ -21,6 +22,8 @@ export interface SettingsForm {
   apiKey: string;
   pickupPointId: number;
   environment: TassiEnvironment;
+  /** Fallback checkout rate as typed by the merchant. Empty means "none". */
+  fallbackRate: string;
 }
 
 export type UpdateSettingsResult = { ok: true; warnings: string[] } | { ok: false; errors: string[] };
@@ -49,6 +52,7 @@ export async function updateShopSettings(
     ...(newApiKey ? { apiKey: newApiKey } : {}),
     pickupPointId: form.pickupPointId,
     environment: form.environment,
+    fallbackRateCents: fallbackRateCents(form),
   });
 
   const carrier = await ensureCarrierService(admin, shop);
@@ -71,11 +75,19 @@ function formErrors(apiKey: string | null, form: SettingsForm): string[] {
   if (!Number.isInteger(form.pickupPointId) || form.pickupPointId <= 0) {
     errors.push("L'identifiant du point de collecte doit être un nombre.");
   }
+  if (form.fallbackRate.trim() !== "" && fallbackRateCents(form) === null) {
+    errors.push("Les frais de port de secours doivent être un montant en euros, par exemple 5,50.");
+  }
   if (form.environment === "production" && !isProductionAllowed()) {
     errors.push("La production n'est pas encore disponible.");
   }
 
   return errors;
+}
+
+/** Empty field: no fallback rate. */
+function fallbackRateCents(form: SettingsForm): number | null {
+  return form.fallbackRate.trim() === "" ? null : parseAmountInput(form.fallbackRate);
 }
 
 /** Loads the pickup point with the given key: proves both are valid, and returns warnings about the point. */

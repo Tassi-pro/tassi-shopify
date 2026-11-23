@@ -52,7 +52,10 @@ export class TassiApiError extends TassiError {
 
   static fromResponse(status: number, body: string): TassiApiError {
     const { messages, errors } = parseErrorBody(body);
-    const message = messages.length > 0 ? messages.join(" ; ") : `Erreur HTTP ${status} renvoyée par l'API Tassi`;
+    const summary = messages.length > 0 ? messages.join(" ; ") : `Erreur HTTP ${status} renvoyée par l'API Tassi`;
+    // The details carry the real reason ("Package invalid" alone tells the merchant nothing).
+    const details = errorDetails(errors);
+    const message = details.length > 0 ? `${summary} : ${details.join(" ; ")}` : summary;
 
     return new TassiApiError(message, status, messages, errors, body);
   }
@@ -95,6 +98,13 @@ function parseErrorBody(body: string): { messages: string[]; errors: Record<stri
   if (!isRecord(data)) return { messages: [], errors: {} };
 
   return { messages: readMessages(data.message), errors: isRecord(data.errors) ? data.errors : {} };
+}
+
+/** {base: ["…"], weight: ["…"]} → ["…", "weight : …"]. */
+function errorDetails(errors: Record<string, unknown>): string[] {
+  return Object.entries(errors).flatMap(([field, raw]) =>
+    readMessages(raw).map((detail) => (field === "base" ? detail : `${field} : ${detail}`)),
+  );
 }
 
 function readMessages(raw: unknown): string[] {

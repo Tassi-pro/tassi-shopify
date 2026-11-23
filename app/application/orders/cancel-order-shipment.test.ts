@@ -1,0 +1,90 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { ShipmentRow } from "../../infrastructure/persistence/shipment.repository.server";
+import { TassiApiError, TassiNetworkError } from "../../infrastructure/tassi/errors";
+
+const repository = vi.hoisted(() => ({
+  findShipment: vi.fn(),
+  recordShipmentCancelled: vi.fn(),
+  recordShipmentError: vi.fn(),
+}));
+const cancelShipment = vi.hoisted(() => vi.fn());
+
+vi.mock("../../infrastructure/persistence/shipment.repository.server", () => repository);
+vi.mock("../shop-settings/shop-settings.server", () => ({
+  tassiContextForShop: async () => ({ client: { cancelShipment } }),
+}));
+
+const { cancelOrderShipment } = await import("./cancel-order-shipment.server");
+
+const SHOP = "shop.myshopify.com";
+const ORDER = { id: 1042, name: "#1042", currency: "XOF" };
+
+function shipment(overrides: Partial<ShipmentRow> = {}): ShipmentRow {
+  return {
+    id: 7,
+    shop: SHOP,
+    shopifyOrderId: "1042",
+    orderName: "#1042",
+    optionType: "standard",
+    status: "confirmed",
+    tassiShipmentId: 346,
+    trackingNumber: "TRK_1",
+    error: null,
+    tassiStatus: null,
+    tassiStatusAt: null,
+    shopifyFulfillmentId: null,
+    attempt: 1,
+    createdAt: new Date(),
+    updatedAt: new Date(),
+    ...overrides,
+  };
+}
+
+describe("cancelOrderShipment", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("cancels on Tassi with a stable idempotency key", async () => {
+    repository.findShipment.mockResolvedValue(shipment());
+
+    expect(await cancelOrderShipment(SHOP, ORDER)).toBe("cancelled");
+    expect(cancelShipment).toHaveBeenCalledWith(346, {
+      reason: "Commande annulée dans Shopify",
+      idempotencyKey: "order-1042-cancel",
+    });
+    expect(repository.recordShipmentCancelled).toHaveBeenCalledWith(7);
+  });
+
+  it("does nothing without an active Tassi shipment", async () => {
+    for (const row of [null, shipment({ status: "failed" }), shipment({ status: "cancelled" })]) {
+      repository.findShipment.mockResolvedValue(row);
+      expect(await cancelOrderShipment(SHOP, ORDER)).toBe("nothing_to_cancel");
+    }
+    expect(cancelShipment).not.toHaveBeenCalled();
+  });
+
+  it("warns the merchant when the parcel already left", async () => {
+    repository.findShipment.mockResolvedValue(shipment({ tassiStatus: "in_transit" }));
+
+    expect(await cancelOrderShipment(SHOP, ORDER)).toBe("already_gone");
+    expect(cancelShipment).not.toHaveBeenCalled();
+    expect(repository.recordShipmentError).toHaveBeenCalledWith(7, expect.stringContaining("déjà parti"));
+  });
+
+  it("asks Shopify to retry on a transient failure", async () => {
+    repository.findShipment.mockResolvedValue(shipment());
+    cancelShipment.mockRejectedValueOnce(new TassiNetworkError("timeout"));
+
+    expect(await cancelOrderShipment(SHOP, ORDER)).toBe("retry_later");
+    expect(repository.recordShipmentCancelled).not.toHaveBeenCalled();
+    expect(repository.recordShipmentError).not.toHaveBeenCalled();
+  });
+
+  it("records Tassi's refusal for the merchant", async () => {
+    repository.findShipment.mockResolvedValue(shipment());
+    cancelShipment.mockRejectedValueOnce(TassiApiError.fromResponse(422, JSON.stringify({ message: "Colis enlevé" })));
+
+    expect(await cancelOrderShipment(SHOP, ORDER)).toBe("rejected");
+    expect(repository.recordShipmentError).toHaveBeenCalledWith(7, "Tassi a refusé l'annulation : Colis enlevé");
+  });
+});

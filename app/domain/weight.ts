@@ -30,3 +30,18 @@ export function gramsToParcelKg(grams: number): number {
 
   return Math.max(MIN_PARCEL_WEIGHT_KG, Math.round(grams / GRAMS_PER_TENTH_OF_KG) / 10);
 }
+
+const GRAMS_PER_UNIT: Record<string, number> = {
+  GRAMS: 1,
+  KILOGRAMS: 1000,
+  OUNCES: 28.349523125,
+  POUNDS: 453.59237,
+};
+
+/** Shopify weight ({ value, unit: "KILOGRAMS" }) → whole grams. 0 when unknown. */
+export function weightToGrams(weight: { value: number; unit: string } | null | undefined): number {
+  const factor = weight ? GRAMS_PER_UNIT[weight.unit] : undefined;
+  if (!weight || !factor || !(weight.value > 0)) return 0;
+
+  return Math.round(weight.value * factor);
+}

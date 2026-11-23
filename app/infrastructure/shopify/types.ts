@@ -63,6 +63,8 @@ export interface ShopifyShippingAddress {
 }
 
 export interface ShopifyLineItem {
+  /** Product variant, used to read its customs (HS) code. null for a custom item. */
+  variant_id?: number | string | null;
   title?: string | null;
   quantity: number;
   grams?: number | null;
@@ -78,6 +80,8 @@ export interface ShopifyOrder {
   contact_email?: string | null;
   phone?: string | null;
   currency: string;
+  /** Set once the order is cancelled (ISO date). */
+  cancelled_at?: string | null;
   shipping_lines?: Array<{
     code?: string | null;
     title?: string | null;

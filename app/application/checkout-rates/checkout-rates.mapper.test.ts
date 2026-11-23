@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { ShopifyRateRequest } from "../../infrastructure/shopify/types";
-import { shopifyRequestToTassi, tassiRatesToShopify } from "./checkout-rates.mapper";
+import { fallbackShopifyRate, shopifyRequestToTassi, tassiRatesToShopify } from "./checkout-rates.mapper";
 
 // Request in the Shopify format (same structure as the example in the documentation).
 const REQUEST: ShopifyRateRequest = {
@@ -85,5 +85,15 @@ describe("Tassi → Shopify", () => {
     );
 
     expect(rates.map((r) => r.service_code)).toEqual(["tassi_standard"]);
+  });
+});
+
+describe("fallbackShopifyRate", () => {
+  it("ships with the standard option at the merchant's price", () => {
+    expect(fallbackShopifyRate(550)).toMatchObject({
+      service_code: "tassi_standard",
+      total_price: "550",
+      currency: "EUR",
+    });
   });
 });

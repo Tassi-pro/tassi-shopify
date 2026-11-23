@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { isNewerStatus, isShipped, packageStatusLabel } from "./package-status";
+import { isAcceptedByCarrier, isNewerStatus, isShipped, packageStatusLabel } from "./package-status";
 
 describe("package status", () => {
   it("considers the parcel gone from the pickup on", () => {
@@ -8,6 +8,13 @@ describe("package status", () => {
     expect(isShipped("delivered")).toBe(true);
     expect(isShipped("pending_carrier_confirmation")).toBe(false);
     expect(isShipped("route_rejected")).toBe(false);
+  });
+
+  it("knows when a carrier accepted the shipment", () => {
+    expect(isAcceptedByCarrier("pending_carrier_confirmation")).toBe(false);
+    expect(isAcceptedByCarrier("confirmed")).toBe(true);
+    expect(isAcceptedByCarrier("in_transit")).toBe(true);
+    expect(isAcceptedByCarrier("route_rejected")).toBe(false);
   });
 
   it("keeps an unknown status as its label", () => {

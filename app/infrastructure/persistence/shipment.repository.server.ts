@@ -9,7 +9,8 @@ import type { DeliveryOptionType } from "../../domain/delivery-option";
 
 export type ShipmentRow = TassiShipment;
 
-export type ShipmentStatus = "confirmed" | "failed";
+/** confirmed: created and paid on Tassi. failed: Tassi refused it. cancelled: the order was cancelled in Shopify. */
+export type ShipmentStatus = "confirmed" | "failed" | "cancelled";
 
 export interface ShipmentRecord {
   status: ShipmentStatus;
@@ -39,6 +40,50 @@ export async function recordShipment(order: OrderRef, record: ShipmentRecord): P
     create: { ...order, ...record },
     update: record,
   });
+}
+
+/** The shipment with this ID, only if it belongs to the shop. */
+export async function findShopShipment(shop: string, id: number): Promise<ShipmentRow | null> {
+  return prisma.tassiShipment.findFirst({ where: { id, shop } });
+}
+
+/** A retry needs new idempotency keys: Tassi would replay the old error for 24 h. Returns the new attempt. */
+export async function startNewAttempt(id: number): Promise<number> {
+  const { attempt } = await prisma.tassiShipment.update({ where: { id }, data: { attempt: { increment: 1 } } });
+
+  return attempt;
+}
+
+/**
+ * The previous Tassi shipment ended before pickup (refused by the carrier…): the row goes back
+ * to "failed", forgets the old Tassi shipment, and starts a new attempt so a new shipment can be created.
+ */
+export async function startOverWithNewShipment(id: number): Promise<number> {
+  const { attempt } = await prisma.tassiShipment.update({
+    where: { id },
+    data: {
+      status: "failed",
+      // Detached from the old Tassi shipment: its late events (e.g. "cancelled") must not reach the new one.
+      tassiShipmentId: null,
+      trackingNumber: null,
+      tassiStatus: null,
+      tassiStatusAt: null,
+      error: null,
+      attempt: { increment: 1 },
+    },
+  });
+
+  return attempt;
+}
+
+/** The order was cancelled and the Tassi shipment with it: the funds are released. */
+export async function recordShipmentCancelled(id: number): Promise<void> {
+  await prisma.tassiShipment.update({ where: { id }, data: { status: "cancelled", error: null } });
+}
+
+/** Keeps the shipment as it is, with a message for the merchant (e.g. a refused cancellation). */
+export async function recordShipmentError(id: number, error: string): Promise<void> {
+  await prisma.tassiShipment.update({ where: { id }, data: { error } });
 }
 
 export async function findShipmentByTassiId(shop: string, tassiShipmentId: number): Promise<ShipmentRow | null> {
@@ -74,4 +119,21 @@ export async function deleteShipmentsForOrders(shop: string, shopifyOrderIds: st
   const { count } = await prisma.tassiShipment.deleteMany({ where: { shop, shopifyOrderId: { in: shopifyOrderIds } } });
 
   return count;
+}
+
+export interface ShipmentStatusCount {
+  status: string;
+  tassiStatus: string | null;
+  count: number;
+}
+
+/** Number of the shop's shipments for each (status, Tassi status) pair. */
+export async function countShipmentsByStatus(shop: string): Promise<ShipmentStatusCount[]> {
+  const groups = await prisma.tassiShipment.groupBy({
+    by: ["status", "tassiStatus"],
+    where: { shop },
+    _count: { _all: true },
+  });
+
+  return groups.map((group) => ({ status: group.status, tassiStatus: group.tassiStatus, count: group._count._all }));
 }

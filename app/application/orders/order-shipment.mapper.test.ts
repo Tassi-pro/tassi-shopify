@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
-import { orderToShipmentParams, tassiOptionFromOrder } from "./order-shipment.mapper";
+import {
+  orderToShipmentParams,
+  productsWithoutHsCode,
+  shippedVariantIds,
+  tassiOptionFromOrder,
+} from "./order-shipment.mapper";
 
 // Same structure as order #1001 received by the webhook (fake data).
 const ORDER: ShopifyOrder = {
@@ -99,5 +104,34 @@ describe("commande → expédition", () => {
     const result = orderToShipmentParams(order, 109);
 
     expect("params" in result && result.params.customer).not.toHaveProperty("latitude");
+  });
+});
+
+describe("HS codes", () => {
+  const WITH_VARIANTS: ShopifyOrder = {
+    ...ORDER,
+    line_items: [
+      { variant_id: 11, title: "Café", quantity: 2, grams: 250, price: "8.00", requires_shipping: true },
+      { variant_id: 22, title: "Tasse", quantity: 1, grams: 300, price: "12.00", requires_shipping: true },
+      { variant_id: 33, title: "Carte cadeau", quantity: 1, grams: 0, price: "20.00", requires_shipping: false },
+    ],
+  };
+  const CODES = new Map([["11", "090111"]]);
+
+  it("adds the HS code to the items that have one", () => {
+    const mapped = orderToShipmentParams(WITH_VARIANTS, 109, CODES);
+
+    expect("params" in mapped && mapped.params.package.items).toEqual([
+      { description: "Café", quantity: 2, unit_value: 8, hs_code: "090111" },
+      { description: "Tasse", quantity: 1, unit_value: 12 },
+    ]);
+  });
+
+  it("lists the shipped products without HS code", () => {
+    expect(productsWithoutHsCode(WITH_VARIANTS, CODES)).toEqual(["Tasse"]);
+  });
+
+  it("looks up only the shipped variants", () => {
+    expect(shippedVariantIds(WITH_VARIANTS)).toEqual(["11", "22"]);
   });
 });

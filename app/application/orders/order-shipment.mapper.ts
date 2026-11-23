@@ -29,7 +29,12 @@ export function tassiOptionFromOrder(order: ShopifyOrder): DeliveryOptionType | 
  * Builds the createShipment parameters, or the list of problems to show the merchant
  * (incomplete address, missing phone…). Every problem is reported at once.
  */
-export function orderToShipmentParams(order: ShopifyOrder, pickupPointId: number): ShipmentMapping {
+export function orderToShipmentParams(
+  order: ShopifyOrder,
+  pickupPointId: number,
+  /** Customs (HS) code of each variant, keyed by variant ID. */
+  hsCodes: ReadonlyMap<string, string> = new Map(),
+): ShipmentMapping {
   const address = order.shipping_address;
   const email = order.email ?? order.contact_email ?? null;
   const phone = address?.phone ?? order.phone ?? null;
@@ -48,10 +53,26 @@ export function orderToShipmentParams(order: ShopifyOrder, pickupPointId: number
         weight: gramsToParcelKg(grams),
         currency: TASSI_CURRENCY,
         order_reference: order.name,
-        items: items.map(toShipmentItem),
+        items: items.map((item) => toShipmentItem(item, hsCodeOf(item, hsCodes))),
       },
     },
   };
+}
+
+/** Names of the shipped products that have no HS code: customs need one to cross a border. */
+export function productsWithoutHsCode(order: ShopifyOrder, hsCodes: ReadonlyMap<string, string>): string[] {
+  return shippableItems(order)
+    .filter((item) => !hsCodeOf(item, hsCodes))
+    .map((item) => item.title?.trim() || FALLBACK_ITEM_DESCRIPTION);
+}
+
+/** Variant IDs of the shipped products, to look up their HS codes. */
+export function shippedVariantIds(order: ShopifyOrder): string[] {
+  return [...new Set(shippableItems(order).flatMap((item) => (item.variant_id ? [String(item.variant_id)] : [])))];
+}
+
+function hsCodeOf(item: ShopifyLineItem, hsCodes: ReadonlyMap<string, string>): string | undefined {
+  return item.variant_id ? hsCodes.get(String(item.variant_id)) : undefined;
 }
 
 function shippableItems(order: ShopifyOrder): ShopifyLineItem[] {
@@ -102,10 +123,11 @@ function toCustomer(address: ShopifyShippingAddress, email: string, phone: strin
   };
 }
 
-function toShipmentItem(item: ShopifyLineItem): ShipmentItem {
+function toShipmentItem(item: ShopifyLineItem, hsCode: string | undefined): ShipmentItem {
   return {
     description: item.title?.trim() || FALLBACK_ITEM_DESCRIPTION,
     quantity: item.quantity,
     unit_value: Number(item.price ?? 0),
+    ...(hsCode ? { hs_code: hsCode } : {}),
   };
 }

@@ -14,6 +14,9 @@ export function shipmentBadge(shipment: { status: string; tassiStatus: string | 
   // The shipment could not be created on Tassi (address, phone…).
   if (shipment.status === "failed") return { label: "Échec de création", tone: "critical" };
 
+  // The order was cancelled in Shopify and the Tassi shipment with it.
+  if (shipment.status === "cancelled") return { label: "Annulée", tone: "neutral" };
+
   // Created and confirmed, but Tassi has not sent any status yet.
   if (!shipment.tassiStatus) return { label: "Confirmée", tone: "info" };
 
