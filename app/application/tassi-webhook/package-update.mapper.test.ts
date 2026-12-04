@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { TassiEvent } from "../../infrastructure/tassi/webhook-signature.server";
+import type { TassiEvent } from "@tassi/node";
 import { packageUpdateFromEvent } from "./package-update.mapper";
 
 function event(type: string, object: Record<string, unknown>, createdAt = "2026-11-20T10:00:00Z"): TassiEvent {

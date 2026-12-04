@@ -4,10 +4,11 @@
  */
 import { fromCents } from "../../domain/money";
 import type { TassiEnvironment } from "../../domain/tassi-environment";
-import { tassiBaseUrl } from "../../infrastructure/config/env.server";
 import { maskSecret } from "../../infrastructure/crypto/secret-cipher.server";
 import { findShopSettings, type ShopSettings } from "../../infrastructure/persistence/shop-settings.repository.server";
-import { TassiClient, type TassiClientTuning } from "../../infrastructure/tassi/client.server";
+import type { TassiClient } from "@tassi/node";
+
+import { createTassiClient, type TassiClientTuning } from "../../infrastructure/tassi/client.server";
 
 /** Settings safe to send to the browser: the API key is masked. */
 export interface ShopSettingsView {
@@ -66,7 +67,7 @@ export async function tassiContextForShop(shop: string, tuning: TassiClientTunin
   if (!apiKey || !pickupPointId) throw new ShopNotConfiguredError(shop);
 
   return {
-    client: new TassiClient({ apiKey, baseUrl: tassiBaseUrl(environment), ...tuning }),
+    client: createTassiClient(apiKey, environment, tuning),
     pickupPointId,
     environment,
     fallbackRateCents,

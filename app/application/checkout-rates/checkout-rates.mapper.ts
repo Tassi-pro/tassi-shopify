@@ -7,7 +7,7 @@ import { toCents } from "../../domain/money";
 import { joinNonBlank } from "../../domain/text";
 import { gramsToParcelKg, totalShippableGrams } from "../../domain/weight";
 import type { ShopifyRate, ShopifyRateRequest } from "../../infrastructure/shopify/types";
-import type { Rate, RatesParams } from "../../infrastructure/tassi/types";
+import type { Rate, RatesParams } from "@tassi/node";
 
 const TASSI_CURRENCY = "EUR";
 const FALLBACK_OPTION = "standard";

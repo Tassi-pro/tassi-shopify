@@ -10,11 +10,12 @@
 import { parseAmountInput } from "../../domain/money";
 import { DEFAULT_LOCALE, t, type Locale } from "../../i18n";
 import type { TassiEnvironment } from "../../domain/tassi-environment";
-import { isProductionAllowed, tassiBaseUrl } from "../../infrastructure/config/env.server";
+import { isProductionAllowed } from "../../infrastructure/config/env.server";
 import { findShopSettings, saveShopSettings } from "../../infrastructure/persistence/shop-settings.repository.server";
 import type { ShopifyAdmin } from "../../infrastructure/shopify/types";
-import { isSecretApiKey, TassiClient } from "../../infrastructure/tassi/client.server";
-import { TassiApiError, TassiNetworkError } from "../../infrastructure/tassi/errors";
+import { isSecretApiKey, TassiApiError, TassiNetworkError } from "@tassi/node";
+
+import { createTassiClient } from "../../infrastructure/tassi/client.server";
 import { ensureCarrierService } from "../carrier-service/ensure-carrier-service.server";
 import { ensureTassiWebhook, resetTassiWebhook } from "../tassi-webhook/tassi-webhook-endpoint.server";
 
@@ -95,8 +96,8 @@ function fallbackRateCents(form: SettingsForm): number | null {
 /** Loads the pickup point with the given key: proves both are valid, and returns warnings about the point. */
 async function verifyWithTassi(apiKey: string, form: SettingsForm, locale: Locale): Promise<UpdateSettingsResult> {
   try {
-    const tassi = new TassiClient({ apiKey, baseUrl: tassiBaseUrl(form.environment) });
-    const { pickup_point: point } = await tassi.getPickupPoint(form.pickupPointId);
+    const tassi = createTassiClient(apiKey, form.environment);
+    const { pickup_point: point } = await tassi.pickupPoints.get(form.pickupPointId);
 
     return { ok: true, warnings: pickupPointWarnings(point, locale) };
   } catch (error) {

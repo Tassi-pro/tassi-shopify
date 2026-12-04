@@ -6,7 +6,7 @@ import { splitPhone } from "../../domain/phone";
 import { isBlank, joinNonBlank } from "../../domain/text";
 import { gramsToParcelKg, totalShippableGrams } from "../../domain/weight";
 import type { ShopifyLineItem, ShopifyOrder, ShopifyShippingAddress } from "../../infrastructure/shopify/types";
-import type { CreateShipmentParams, ShipmentCustomer, ShipmentItem } from "../../infrastructure/tassi/types";
+import type { CreateShipmentParams, ShipmentCustomer, ShipmentItem } from "@tassi/node";
 
 const TASSI_CURRENCY = "EUR";
 const FALLBACK_FIRSTNAME = "Client";

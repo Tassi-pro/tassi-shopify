@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ShipmentRow } from "../../infrastructure/persistence/shipment.repository.server";
-import { TassiApiError, TassiNetworkError } from "../../infrastructure/tassi/errors";
+import { TassiApiError, TassiNetworkError } from "@tassi/node";
 
 const repository = vi.hoisted(() => ({
   findShopShipment: vi.fn(),
@@ -17,7 +17,7 @@ vi.mock("../../infrastructure/shopify/order.gateway.server", () => ({ fetchOrder
 vi.mock("../../infrastructure/shopify/product-customs.gateway.server", () => ({ findHsCodes: vi.fn() }));
 vi.mock("./ship-paid-order.server", () => ({ shipPaidOrder }));
 vi.mock("../shop-settings/shop-settings.server", () => ({
-  tassiContextForShop: async () => ({ client: { cancelShipment } }),
+  tassiContextForShop: async () => ({ client: { shipments: { cancel: cancelShipment } } }),
 }));
 
 const { retryShipment } = await import("./retry-shipment.server");

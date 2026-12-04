@@ -5,6 +5,8 @@
  * answers with an error. Idempotency keys guarantee no duplicate is ever created.
  * A merchant retry (after fixing the order) starts a new attempt, with new keys.
  */
+import { IdempotencyKey, Shipments, type CreateShipmentParams, type TassiClient } from "@tassi/node";
+
 import { createLogger, errorMessage } from "../../infrastructure/logging/logger.server";
 import {
   findShipment,
@@ -13,10 +15,7 @@ import {
   type OrderRef,
 } from "../../infrastructure/persistence/shipment.repository.server";
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
-import type { TassiClient } from "../../infrastructure/tassi/client.server";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
-import { idempotencyKeyForOrder } from "../../infrastructure/tassi/idempotency";
-import { findOption, type CreateShipmentParams } from "../../infrastructure/tassi/types";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
 import {
   orderToShipmentParams,
@@ -102,19 +101,21 @@ async function createAndConfirmShipment(attempt: Attempt): Promise<ShipPaidOrder
     return reject(ref, { error }, error);
   }
 
-  const created = await client.createShipment(mapped.params, {
-    idempotencyKey: idempotencyKeyForOrder(shopifyOrderId, "create", number),
+  const created = await client.shipments.create(mapped.params, {
+    idempotencyKey: IdempotencyKey.forOrder(shopifyOrderId, "create", number),
   });
 
   // The customer paid for this option at checkout: confirm that one, never another.
-  const option = findOption(created, optionType);
+  const option = Shipments.findOption(created, optionType);
   if (!option) {
     const error = `The ${optionType} option is no longer offered by Tassi for this address.`;
     // Nothing was confirmed: cancel the shipment so a retry does not leave it behind on Tassi.
     const discarded = await discardUnconfirmedShipment(client, ref, created.shipment.id, number);
     return reject(ref, { error, tassiShipmentId: discarded ? null : created.shipment.id }, error);
   }
-  await client.confirmShipment(option.route.id, idempotencyKeyForOrder(shopifyOrderId, "confirm", number));
+  await client.shipments.confirm(option.route.id, {
+    idempotencyKey: IdempotencyKey.forOrder(shopifyOrderId, "confirm", number),
+  });
 
   await recordShipment(ref, {
     status: "confirmed",
@@ -148,7 +149,7 @@ async function isInternational(client: TassiClient, params: CreateShipmentParams
   if (!customer?.country_code || !params.pickup_point_id) return false;
 
   try {
-    const rates = await client.getRates({
+    const rates = await client.rates.get({
       pickup_point_id: params.pickup_point_id,
       destination: { country_code: customer.country_code, ...(customer.city ? { city: customer.city } : {}) },
       package: { weight: params.package.weight },
@@ -174,9 +175,9 @@ async function discardUnconfirmedShipment(
   attempt: number,
 ): Promise<boolean> {
   try {
-    await client.cancelShipment(tassiShipmentId, {
+    await client.shipments.cancel(tassiShipmentId, {
       reason: "Delivery option no longer offered",
-      idempotencyKey: idempotencyKeyForOrder(ref.shopifyOrderId, "discard", attempt),
+      idempotencyKey: IdempotencyKey.forOrder(ref.shopifyOrderId, "discard", attempt),
     });
     return true;
   } catch (error) {

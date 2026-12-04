@@ -11,7 +11,9 @@ import {
   saveShopSettings,
   type TassiWebhookRegistration,
 } from "../../infrastructure/persistence/shop-settings.repository.server";
-import type { TassiClient, TassiClientTuning } from "../../infrastructure/tassi/client.server";
+import type { TassiClient } from "@tassi/node";
+
+import type { TassiClientTuning } from "../../infrastructure/tassi/client.server";
 import { isTassiNotFound } from "../../infrastructure/tassi/errors";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
 
@@ -66,7 +68,7 @@ export async function removeTassiWebhook(shop: string): Promise<void> {
 
   try {
     const { client } = await tassiContextForShop(shop, UNINSTALL_TUNING);
-    await client.deleteWebhookEndpoint(tassiWebhook.id);
+    await client.webhookEndpoints.delete(tassiWebhook.id);
     logger.info(`${shop}: Tassi endpoint ${tassiWebhook.id} deleted`);
   } catch (error) {
     // 404: already deleted. Any other error: carry on, Tassi disables the endpoint after 3 days of failures.
@@ -87,7 +89,7 @@ async function moveEndpoint(
   url: string,
 ): Promise<boolean> {
   try {
-    await client.updateWebhookEndpoint(endpoint.id, { url, status: "enabled" });
+    await client.webhookEndpoints.update(endpoint.id, { url, status: "enabled" });
   } catch (error) {
     if (isTassiNotFound(error)) return false;
     throw error;
@@ -100,7 +102,7 @@ async function moveEndpoint(
 }
 
 async function createEndpoint(client: TassiClient, shop: string, url: string): Promise<void> {
-  const { webhook_endpoint: endpoint } = await client.createWebhookEndpoint({
+  const { webhook_endpoint: endpoint } = await client.webhookEndpoints.create({
     url,
     description: `Shopify ${shop}`,
     enabled_events: ALL_EVENTS,
