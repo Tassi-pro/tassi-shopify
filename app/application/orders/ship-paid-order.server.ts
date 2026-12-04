@@ -9,6 +9,7 @@ import { createLogger, errorMessage } from "../../infrastructure/logging/logger.
 import {
   findShipment,
   recordShipment,
+  recordShipmentFailure,
   type OrderRef,
 } from "../../infrastructure/persistence/shipment.repository.server";
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
@@ -77,7 +78,7 @@ export async function shipPaidOrder(
     const message = errorMessage(error);
     const temporary = isTemporaryTassiFailure(error);
 
-    await recordShipment(ref, { status: "failed", error: message });
+    await recordShipmentFailure(ref, { error: message });
     logger.warn(`${shop} : ${order.name} : échec ${temporary ? "passager" : "définitif"} : ${message}`);
 
     return temporary ? "retry_later" : "rejected";
@@ -109,7 +110,9 @@ async function createAndConfirmShipment(attempt: Attempt): Promise<ShipPaidOrder
   const option = findOption(created, optionType);
   if (!option) {
     const error = `L'option ${optionType} n'est plus proposée par Tassi pour cette adresse.`;
-    return reject(ref, { error, tassiShipmentId: created.shipment.id }, error);
+    // Nothing was confirmed: cancel the shipment so a retry does not leave it behind on Tassi.
+    const discarded = await discardUnconfirmedShipment(client, ref, created.shipment.id, number);
+    return reject(ref, { error, tassiShipmentId: discarded ? null : created.shipment.id }, error);
   }
   await client.confirmShipment(option.route.id, idempotencyKeyForOrder(shopifyOrderId, "confirm", number));
 
@@ -163,12 +166,34 @@ function missingHsCodeMessage(products: string[]): string {
   );
 }
 
+/** Returns false when the shipment could not be cancelled (it then stays recorded for the merchant). */
+async function discardUnconfirmedShipment(
+  client: TassiClient,
+  ref: OrderRef,
+  tassiShipmentId: number,
+  attempt: number,
+): Promise<boolean> {
+  try {
+    await client.cancelShipment(tassiShipmentId, {
+      reason: "Delivery option no longer offered",
+      idempotencyKey: idempotencyKeyForOrder(ref.shopifyOrderId, "discard", attempt),
+    });
+    return true;
+  } catch (error) {
+    logger.warn(
+      `${ref.shop} : ${ref.orderName} : expédition Tassi ${tassiShipmentId} non annulée :`,
+      errorMessage(error),
+    );
+    return false;
+  }
+}
+
 async function reject(
   ref: OrderRef,
-  details: { error: string; tassiShipmentId?: number },
+  details: { error: string; tassiShipmentId?: number | null },
   logMessage: string,
 ): Promise<ShipPaidOrderOutcome> {
-  await recordShipment(ref, { status: "failed", ...details });
+  await recordShipmentFailure(ref, details);
   logger.warn(`${ref.shop} : ${ref.orderName} : ${logMessage}`);
 
   return "rejected";

@@ -22,6 +22,7 @@ import type {
 import { assertPositiveId, validateRatesParams, validateShipmentParams } from "./validation";
 
 export const SANDBOX_URL = "https://sandbox-api.tassi.pro";
+export const PRODUCTION_URL = "https://api.tassi.pro";
 export const SECRET_KEY_PREFIX = "tassi_sec_";
 
 const CLIENT_VERSION = "0.1.0";
