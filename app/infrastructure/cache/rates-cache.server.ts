@@ -4,7 +4,7 @@
  * Shopify asks for rates several times during one checkout (each address change,
  * each page reload): the cache spares Tassi identical calls and keeps checkout fast.
  */
-import type { RatesParams, RatesResponse } from "../tassi/types";
+import type { RatesParams, RatesResponse } from "@tassi/node";
 
 const TTL_MS = 5 * 60 * 1000;
 const MAX_ENTRIES = 1000;

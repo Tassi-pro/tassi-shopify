@@ -76,7 +76,7 @@ function setupSteps(settings: ShopSettings, locale: Locale): SetupStep[] {
 async function loadWallet(shop: string): Promise<WalletView | null> {
   try {
     const { client } = await tassiContextForShop(shop, WALLET_TUNING);
-    const { wallet } = await client.getWallet();
+    const { wallet } = await client.wallet.get();
 
     return {
       available: String(wallet.available_balance ?? "0.00"),

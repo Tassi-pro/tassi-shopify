@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TassiApiError, TassiNetworkError } from "../../infrastructure/tassi/errors";
+import { TassiApiError, TassiNetworkError } from "@tassi/node";
 
 const getRates = vi.hoisted(() => vi.fn());
 const context = vi.hoisted(() => ({ fallbackRateCents: 550 as number | null }));
 
 vi.mock("../shop-settings/shop-settings.server", () => ({
   tassiContextForShop: async () => ({
-    client: { getRates },
+    client: { rates: { get: getRates } },
     pickupPointId: 109,
     environment: "sandbox",
     fallbackRateCents: context.fallbackRateCents,

@@ -10,7 +10,7 @@ import { getCachedRates, ratesCacheKey, setCachedRates } from "../../infrastruct
 import { createLogger, errorMessage } from "../../infrastructure/logging/logger.server";
 import type { ShopifyRate, ShopifyRateRequest } from "../../infrastructure/shopify/types";
 import type { TassiClientTuning } from "../../infrastructure/tassi/client.server";
-import type { RatesParams, RatesResponse } from "../../infrastructure/tassi/types";
+import type { RatesParams, RatesResponse } from "@tassi/node";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
 import { tassiContextForShop, type ShopTassiContext } from "../shop-settings/shop-settings.server";
 import {
@@ -78,7 +78,7 @@ async function fetchRatesWithCache(
   const cached = getCachedRates(key);
   if (cached) return cached;
 
-  const fresh = await client.getRates(params);
+  const fresh = await client.rates.get(params);
   setCachedRates(key, fresh);
 
   return fresh;

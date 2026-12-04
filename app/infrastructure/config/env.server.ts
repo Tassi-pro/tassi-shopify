@@ -4,8 +4,8 @@
  * Every process.env access of the app lives here, so the rest of the code never
  * depends on variable names.
  */
+
 import type { TassiEnvironment } from "../../domain/tassi-environment";
-import { PRODUCTION_URL, SANDBOX_URL } from "../tassi/client.server";
 
 /** Environment given to a shop that has just installed the app. */
 export function defaultTassiEnvironment(): TassiEnvironment {
@@ -17,20 +17,9 @@ export function isProductionAllowed(): boolean {
   return process.env.TASSI_ALLOW_PRODUCTION === "true";
 }
 
-/**
- * Translates the environment chosen by the merchant into an API URL.
- * The URLs are part of the app; TASSI_SANDBOX_URL only exists to point the sandbox at a local API in development.
- */
-export function tassiBaseUrl(environment: TassiEnvironment): string {
-  if (environment === "sandbox") {
-    return process.env.TASSI_SANDBOX_URL || SANDBOX_URL;
-  }
-
-  if (!isProductionAllowed()) {
-    throw new Error("This server is not allowed to call the production API (TASSI_ALLOW_PRODUCTION).");
-  }
-
-  return PRODUCTION_URL;
+/** Development only: points the sandbox at a local API. The real URLs are part of @tassi/node. */
+export function localSandboxUrl(): string | undefined {
+  return process.env.TASSI_SANDBOX_URL || undefined;
 }
 
 /** Base64 key used to encrypt the merchants' API keys at rest. */

@@ -9,6 +9,8 @@
  * The order is read again from Shopify, so the fixes are taken into account, then shipped
  * like a newly paid order, with new idempotency keys.
  */
+import { IdempotencyKey } from "@tassi/node";
+
 import { DEFAULT_LOCALE, t, type Locale, type MessageKey } from "../../i18n";
 import { createLogger, errorMessage } from "../../infrastructure/logging/logger.server";
 import {
@@ -21,7 +23,6 @@ import { fetchOrder } from "../../infrastructure/shopify/order.gateway.server";
 import { findHsCodes } from "../../infrastructure/shopify/product-customs.gateway.server";
 import type { ShopifyAdmin } from "../../infrastructure/shopify/types";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
-import { idempotencyKeyForOrder } from "../../infrastructure/tassi/idempotency";
 import { endedBeforePickup, isRetryable } from "../shipments/shipment-retry";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
 import { shipPaidOrder, type ShipPaidOrderOutcome } from "./ship-paid-order.server";
@@ -79,9 +80,9 @@ async function releaseEndedShipment(shop: string, shipment: ShipmentRow): Promis
 
   try {
     const { client } = await tassiContextForShop(shop);
-    await client.cancelShipment(shipment.tassiShipmentId, {
+    await client.shipments.cancel(shipment.tassiShipmentId, {
       reason: "Refused by the carrier, replaced by a new shipment",
-      idempotencyKey: idempotencyKeyForOrder(shipment.shopifyOrderId, "release", shipment.attempt),
+      idempotencyKey: IdempotencyKey.forOrder(shipment.shopifyOrderId, "release", shipment.attempt),
     });
     return true;
   } catch (error) {

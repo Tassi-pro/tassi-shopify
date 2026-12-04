@@ -5,6 +5,8 @@
  * the parcel has not left. Shopify may deliver the event several times: the idempotency
  * key makes Tassi answer the same way each time.
  */
+import { IdempotencyKey } from "@tassi/node";
+
 import { isShipped } from "../../domain/package-status";
 import { createLogger, errorMessage } from "../../infrastructure/logging/logger.server";
 import {
@@ -15,7 +17,6 @@ import {
 } from "../../infrastructure/persistence/shipment.repository.server";
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
-import { idempotencyKeyForOrder } from "../../infrastructure/tassi/idempotency";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
 import { SHOPIFY_WEBHOOK_TUNING } from "./webhook-tuning";
 
@@ -75,8 +76,8 @@ export async function cancelOrderShipment(shop: string, order: ShopifyOrder): Pr
 async function cancelOnTassi(shop: string, shipment: ShipmentRow, tassiShipmentId: number): Promise<void> {
   const { client } = await tassiContextForShop(shop, SHOPIFY_WEBHOOK_TUNING);
 
-  await client.cancelShipment(tassiShipmentId, {
+  await client.shipments.cancel(tassiShipmentId, {
     reason: CANCEL_REASON,
-    idempotencyKey: idempotencyKeyForOrder(shipment.shopifyOrderId, "cancel", shipment.attempt),
+    idempotencyKey: IdempotencyKey.forOrder(shipment.shopifyOrderId, "cancel", shipment.attempt),
   });
 }

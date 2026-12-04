@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
-import { TassiApiError } from "../../infrastructure/tassi/errors";
+import { TassiApiError } from "@tassi/node";
 
 const repository = vi.hoisted(() => ({
   findShipment: vi.fn(),
@@ -9,10 +9,8 @@ const repository = vi.hoisted(() => ({
   recordShipmentFailure: vi.fn(),
 }));
 const client = vi.hoisted(() => ({
-  createShipment: vi.fn(),
-  confirmShipment: vi.fn(),
-  cancelShipment: vi.fn(),
-  getRates: vi.fn(),
+  shipments: { create: vi.fn(), confirm: vi.fn(), cancel: vi.fn() },
+  rates: { get: vi.fn() },
 }));
 
 vi.mock("../../infrastructure/persistence/shipment.repository.server", () => repository);
@@ -55,10 +53,10 @@ beforeEach(() => {
 
 describe("paid order", () => {
   it("creates and confirms the option paid by the customer", async () => {
-    client.createShipment.mockResolvedValue(created("economy"));
+    client.shipments.create.mockResolvedValue(created("economy"));
 
     expect(await shipPaidOrder(SHOP, ORDER)).toBe("shipped");
-    expect(client.confirmShipment).toHaveBeenCalledWith(88, "order-1001-confirm");
+    expect(client.shipments.confirm).toHaveBeenCalledWith(88, { idempotencyKey: "order-1001-confirm" });
     expect(repository.recordShipment).toHaveBeenCalledWith(
       expect.objectContaining({ shopifyOrderId: "1001" }),
       expect.objectContaining({ status: "confirmed", tassiShipmentId: 351 }),
@@ -66,12 +64,12 @@ describe("paid order", () => {
   });
 
   it("cancels the unconfirmed shipment when the paid option is no longer offered", async () => {
-    client.createShipment.mockResolvedValue(created("express"));
-    client.cancelShipment.mockResolvedValue({});
+    client.shipments.create.mockResolvedValue(created("express"));
+    client.shipments.cancel.mockResolvedValue({});
 
     expect(await shipPaidOrder(SHOP, ORDER)).toBe("rejected");
-    expect(client.confirmShipment).not.toHaveBeenCalled();
-    expect(client.cancelShipment).toHaveBeenCalledWith(
+    expect(client.shipments.confirm).not.toHaveBeenCalled();
+    expect(client.shipments.cancel).toHaveBeenCalledWith(
       351,
       expect.objectContaining({ idempotencyKey: "order-1001-discard" }),
     );
@@ -82,8 +80,8 @@ describe("paid order", () => {
   });
 
   it("keeps the shipment ID when it could not be cancelled", async () => {
-    client.createShipment.mockResolvedValue(created("express"));
-    client.cancelShipment.mockRejectedValue(new Error("timeout"));
+    client.shipments.create.mockResolvedValue(created("express"));
+    client.shipments.cancel.mockRejectedValue(new Error("timeout"));
 
     expect(await shipPaidOrder(SHOP, ORDER)).toBe("rejected");
     expect(repository.recordShipmentFailure).toHaveBeenCalledWith(
@@ -93,8 +91,8 @@ describe("paid order", () => {
   });
 
   it("records a failure through the guarded write, never over a confirmed shipment", async () => {
-    client.createShipment.mockRejectedValue(
-      new TassiApiError("Request in progress", 409, ["Request in progress"], {}, ""),
+    client.shipments.create.mockRejectedValue(
+      TassiApiError.fromResponse(409, JSON.stringify({ message: "Request in progress" }), true),
     );
 
     await shipPaidOrder(SHOP, ORDER);

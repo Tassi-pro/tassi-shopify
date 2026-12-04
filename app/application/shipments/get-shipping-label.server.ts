@@ -49,7 +49,7 @@ export async function getShippingLabel(
 
   try {
     const { client } = await tassiContextForShop(shop);
-    const label = await client.latestLabel(shipment.tassiShipmentId);
+    const label = await client.labels.latest(shipment.tassiShipmentId);
 
     return label?.download_url
       ? { status: "ready", orderName, downloadUrl: label.download_url }

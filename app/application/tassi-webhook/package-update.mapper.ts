@@ -1,7 +1,7 @@
 /**
  * Reads the package carried by a Tassi "package.<status>" event.
  */
-import type { TassiEvent } from "../../infrastructure/tassi/webhook-signature.server";
+import type { TassiEvent } from "@tassi/node";
 
 const PACKAGE_EVENT_PREFIX = "package.";
 

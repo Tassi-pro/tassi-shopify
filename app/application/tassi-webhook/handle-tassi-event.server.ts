@@ -11,8 +11,7 @@ import { createLogger } from "../../infrastructure/logging/logger.server";
 import { findShipmentByTassiId, recordTassiStatus } from "../../infrastructure/persistence/shipment.repository.server";
 import { findShopSettings } from "../../infrastructure/persistence/shop-settings.repository.server";
 import { isEventHandled, markEventHandled } from "../../infrastructure/persistence/webhook-event.repository.server";
-import { TassiSignatureError } from "../../infrastructure/tassi/errors";
-import { constructTassiEvent, type TassiEvent } from "../../infrastructure/tassi/webhook-signature.server";
+import { TassiSignatureVerificationError, Webhook, type TassiEvent } from "@tassi/node";
 import { syncShopifyFulfillment } from "../fulfillment/sync-shopify-fulfillment.server";
 import { packageUpdateFromEvent, type PackageUpdate } from "./package-update.mapper";
 
@@ -39,9 +38,9 @@ export async function handleTassiEvent({ shop, payload, signatureHeader }: Tassi
 
   let event: TassiEvent;
   try {
-    event = constructTassiEvent(payload, signatureHeader, tassiWebhook.secret);
+    event = Webhook.constructEvent(payload, signatureHeader, tassiWebhook.secret);
   } catch (error) {
-    if (!(error instanceof TassiSignatureError)) throw error;
+    if (!(error instanceof TassiSignatureVerificationError)) throw error;
     logger.warn(`${shop}: signature rejected: ${error.message}`);
     return "invalid_signature";
   }

@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { TassiNetworkError } from "../../infrastructure/tassi/errors";
+import { TassiNetworkError } from "@tassi/node";
 
 const findShopShipment = vi.hoisted(() => vi.fn());
 const latestLabel = vi.hoisted(() => vi.fn());
 
 vi.mock("../../infrastructure/persistence/shipment.repository.server", () => ({ findShopShipment }));
 vi.mock("../shop-settings/shop-settings.server", () => ({
-  tassiContextForShop: async () => ({ client: { latestLabel } }),
+  tassiContextForShop: async () => ({ client: { labels: { latest: latestLabel } } }),
 }));
 
 const { getShippingLabel } = await import("./get-shipping-label.server");
