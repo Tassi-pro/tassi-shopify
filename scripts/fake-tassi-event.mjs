@@ -12,7 +12,7 @@ import process from "node:process";
 
 const [shipmentId, status = "picked_up"] = process.argv.slice(2);
 if (!shipmentId) {
-  console.error("Usage : node --env-file=.env scripts/fake-tassi-event.mjs <id expédition Tassi> <statut>");
+  console.error("Usage: node --env-file=.env scripts/fake-tassi-event.mjs <Tassi shipment id> [status]");
   process.exit(1);
 }
 
@@ -22,9 +22,9 @@ const shipment = await prisma.tassiShipment.findFirst({ where: { tassiShipmentId
 const settings = shipment ? await prisma.shopSettings.findUnique({ where: { shop: shipment.shop } }) : null;
 await prisma.$disconnect();
 
-if (!shipment) throw new Error(`L'expédition Tassi ${shipmentId} est inconnue de l'app.`);
+if (!shipment) throw new Error(`Tassi shipment ${shipmentId} is unknown to the app.`);
 if (!settings?.tassiWebhookSecretEncrypted || !settings.tassiWebhookUrl) {
-  throw new Error("Aucun webhook Tassi enregistré pour cette boutique : ouvrez l'app d'abord.");
+  throw new Error("No Tassi webhook registered for this shop: open the app first.");
 }
 
 // 2. Decrypt the secret (same format as app/infrastructure/crypto/secret-cipher.server.ts: v1:iv:tag:data)
@@ -55,4 +55,4 @@ const response = await fetch(target, {
   headers: { "Content-Type": "application/json", "Tassi-Signature": `t=${t},v1=${v1}` },
   body,
 });
-console.log(`${event.type} (événement ${event.id}) → ${response.status} ${await response.text()}`);
+console.log(`${event.type} (event ${event.id}) → ${response.status} ${await response.text()}`);

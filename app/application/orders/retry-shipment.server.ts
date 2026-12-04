@@ -9,6 +9,7 @@
  * The order is read again from Shopify, so the fixes are taken into account, then shipped
  * like a newly paid order, with new idempotency keys.
  */
+import { DEFAULT_LOCALE, t, type Locale, type MessageKey } from "../../i18n";
 import { createLogger, errorMessage } from "../../infrastructure/logging/logger.server";
 import {
   findShopShipment,
@@ -27,16 +28,20 @@ import { shipPaidOrder, type ShipPaidOrderOutcome } from "./ship-paid-order.serv
 
 export type RetryShipmentResult = { ok: boolean; message: string };
 
-const OUTCOME_RESULTS: Record<ShipPaidOrderOutcome, RetryShipmentResult> = {
-  shipped: { ok: true, message: "L'expédition est créée et confirmée chez Tassi." },
-  already_shipped: { ok: true, message: "Cette commande est déjà expédiée avec Tassi." },
-  rejected: { ok: false, message: "Tassi refuse encore l'expédition : la raison est indiquée sous la commande." },
-  retry_later: { ok: false, message: "Tassi est indisponible pour le moment. Réessayez dans quelques minutes." },
-  cancelled: { ok: false, message: "La commande a été annulée dans Shopify : rien n'a été expédié." },
-  not_tassi: { ok: false, message: "La commande n'utilise plus un mode de livraison Tassi." },
+const OUTCOME_RESULTS: Record<ShipPaidOrderOutcome, { ok: boolean; key: MessageKey }> = {
+  shipped: { ok: true, key: "retry.shipped" },
+  already_shipped: { ok: true, key: "retry.already_shipped" },
+  rejected: { ok: false, key: "retry.rejected" },
+  retry_later: { ok: false, key: "retry.retry_later" },
+  cancelled: { ok: false, key: "retry.cancelled" },
+  not_tassi: { ok: false, key: "retry.not_tassi" },
 };
 
-const UNAVAILABLE: RetryShipmentResult = OUTCOME_RESULTS.retry_later;
+function outcomeResult(outcome: ShipPaidOrderOutcome, locale: Locale): RetryShipmentResult {
+  const { ok, key } = OUTCOME_RESULTS[outcome];
+
+  return { ok, message: t(locale, key) };
+}
 
 const logger = createLogger("orders/retry");
 
@@ -44,24 +49,25 @@ export async function retryShipment(
   admin: ShopifyAdmin,
   shop: string,
   shipmentId: number,
+  locale: Locale = DEFAULT_LOCALE,
 ): Promise<RetryShipmentResult> {
   const shipment = Number.isInteger(shipmentId) ? await findShopShipment(shop, shipmentId) : null;
-  if (!shipment) return { ok: false, message: "Expédition introuvable." };
-  if (!isRetryable(shipment)) return { ok: false, message: "Cette expédition n'est pas à relancer." };
+  if (!shipment) return { ok: false, message: t(locale, "retry.not_found") };
+  if (!isRetryable(shipment)) return { ok: false, message: t(locale, "retry.not_retryable") };
 
   const order = await fetchOrder(admin, shipment.shopifyOrderId);
-  if (!order) return { ok: false, message: "La commande n'existe plus dans Shopify." };
+  if (!order) return { ok: false, message: t(locale, "retry.order_gone") };
 
   if (endedBeforePickup(shipment)) {
     const released = await releaseEndedShipment(shop, shipment);
-    if (!released) return UNAVAILABLE;
+    if (!released) return outcomeResult("retry_later", locale);
     await startOverWithNewShipment(shipment.id);
   } else {
     await startNewAttempt(shipment.id);
   }
 
   const outcome = await shipPaidOrder(shop, order, (variantIds) => findHsCodes(admin, variantIds));
-  return OUTCOME_RESULTS[outcome];
+  return outcomeResult(outcome, locale);
 }
 
 /**
@@ -74,7 +80,7 @@ async function releaseEndedShipment(shop: string, shipment: ShipmentRow): Promis
   try {
     const { client } = await tassiContextForShop(shop);
     await client.cancelShipment(shipment.tassiShipmentId, {
-      reason: "Refusée par le transporteur, remplacée par une nouvelle expédition",
+      reason: "Refused by the carrier, replaced by a new shipment",
       idempotencyKey: idempotencyKeyForOrder(shipment.shopifyOrderId, "release", shipment.attempt),
     });
     return true;
@@ -82,8 +88,8 @@ async function releaseEndedShipment(shop: string, shipment: ShipmentRow): Promis
     if (isTemporaryTassiFailure(error)) return false;
 
     logger.info(
-      `${shop} : ${shipment.orderName} : annulation de l'expédition Tassi ${shipment.tassiShipmentId} refusée ` +
-        `(${errorMessage(error)}), une nouvelle expédition est créée quand même`,
+      `${shop}: ${shipment.orderName}: cancellation of Tassi shipment ${shipment.tassiShipmentId} refused ` +
+        `(${errorMessage(error)}), creating a new shipment anyway`,
     );
     return true;
   }

@@ -19,7 +19,7 @@ export function toCents(amount: string): number {
   const [, sign, units, rawDecimals = ""] = match;
   const decimals = rawDecimals.replace(/0+$/, "");
   if (decimals.length > MAX_DECIMALS) {
-    throw new Error(`Montant avec plus de 2 décimales : "${amount}"`);
+    throw new Error(`Amount with more than 2 decimals: "${amount}"`);
   }
 
   const cents = Number(units) * CENTS_PER_UNIT + Number(decimals.padEnd(MAX_DECIMALS, "0"));
@@ -30,7 +30,7 @@ export function toCents(amount: string): number {
 /** 1135 → "11.35" */
 export function fromCents(cents: number): string {
   if (!Number.isInteger(cents)) {
-    throw new Error(`Un montant en centimes doit être entier : ${cents}`);
+    throw new Error(`An amount in cents must be an integer: ${cents}`);
   }
 
   const sign = cents < 0 ? "-" : "";

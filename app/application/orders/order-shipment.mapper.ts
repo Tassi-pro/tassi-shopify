@@ -49,7 +49,7 @@ export function orderToShipmentParams(
       pickup_point_id: pickupPointId,
       customer: toCustomer(address, String(email), String(phone)),
       package: {
-        description: `Commande ${order.name}`,
+        description: `Order ${order.name}`,
         weight: gramsToParcelKg(grams),
         currency: TASSI_CURRENCY,
         order_reference: order.name,
@@ -87,18 +87,18 @@ function orderProblems(
   const problems: string[] = [];
 
   if (order.currency?.toUpperCase() !== TASSI_CURRENCY) {
-    problems.push(`La commande est en ${order.currency} : Tassi ne facture qu'en euros.`);
+    problems.push(`The order is in ${order.currency}: Tassi only bills in euros.`);
   }
-  if (!address) problems.push("La commande n'a pas d'adresse de livraison.");
-  if (address && isBlank(address.address1)) problems.push("L'adresse de livraison est vide.");
-  if (address && isBlank(address.country_code)) problems.push("Le pays de livraison est manquant.");
+  if (!address) problems.push("The order has no shipping address.");
+  if (address && isBlank(address.address1)) problems.push("The shipping address is empty.");
+  if (address && isBlank(address.country_code)) problems.push("The shipping country is missing.");
   if (isBlank(facts.phone)) {
-    problems.push("Le numéro de téléphone du client est manquant : rendez-le obligatoire au checkout.");
+    problems.push("The customer phone number is missing: make it required at checkout.");
   }
-  if (isBlank(facts.email)) problems.push("L'e-mail du client est manquant.");
-  if (facts.items.length === 0) problems.push("La commande ne contient aucun article à expédier.");
+  if (isBlank(facts.email)) problems.push("The customer email is missing.");
+  if (facts.items.length === 0) problems.push("The order has no item to ship.");
   if (facts.items.length > 0 && facts.grams <= 0) {
-    problems.push("Le poids des articles est nul : renseignez le poids des produits dans Shopify.");
+    problems.push("The items weigh nothing: set the product weights in Shopify.");
   }
 
   return problems;

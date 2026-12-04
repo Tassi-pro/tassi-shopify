@@ -17,8 +17,8 @@ import type { CreateShipmentParams, RatesParams } from "../../app/infrastructure
 const API_KEY = process.env.TASSI_API_KEY ?? "";
 const BASE_URL = process.env.TASSI_SANDBOX_URL || undefined;
 
-// Lomé, inside the sandbox network (24 demo cities).
-const LOME = { latitude: 6.1319, longitude: 1.2228, city: "Lomé", country_code: "TG" };
+// Lome, inside the sandbox network (24 demo cities).
+const LOME = { latitude: 6.1319, longitude: 1.2228, city: "Lom\u00e9", country_code: "TG" };
 // Agadez: outside the network, Tassi answers "No route available".
 const AGADEZ = { latitude: 16.9742, longitude: 7.9865, city: "Agadez", country_code: "NE" };
 
@@ -30,7 +30,7 @@ describe.skipIf(!API_KEY)("Tassi sandbox", () => {
     client = new TassiClient({ apiKey: API_KEY, baseUrl: BASE_URL, userAgentSuffix: "integration-tests" });
     const { pickup_points } = await client.listPickupPoints();
     const usable = pickup_points.find((point) => point.latitude != null && point.longitude != null);
-    if (!usable) throw new Error("Le compte sandbox n'a aucun point de collecte avec coordonnées GPS.");
+    if (!usable) throw new Error("The sandbox account has no pickup point with GPS coordinates.");
     pickupPointId = Number(usable.id);
   });
 
@@ -77,18 +77,18 @@ describe.skipIf(!API_KEY)("Tassi sandbox", () => {
       pickup_point_id: pickupPointId,
       customer: {
         firstname: "Test",
-        lastname: "Intégration",
+        lastname: "Integration",
         email: "integration-tests@example.com",
         phone_prefix: "+228",
         phone_number: "90123456",
-        address: "Boulevard du 13 Janvier",
+        address: "13 January Boulevard",
         ...LOME,
       },
       package: {
         weight: 0.5,
         currency: "EUR",
-        description: "Test d'intégration tassi-shopify",
-        // Lomé is abroad for a pickup point in Benin: customs need an HS code.
+        description: "tassi-shopify integration test",
+        // Lome is abroad for a pickup point in Benin: customs need an HS code.
         items: [{ description: "T-shirt en coton", quantity: 1, unit_value: 10, hs_code: "610910" }],
       },
     };
@@ -122,7 +122,7 @@ describe.skipIf(!API_KEY)("Tassi sandbox", () => {
       }
     } finally {
       await client.cancelShipment(created.shipment.id, {
-        reason: "Test d'intégration",
+        reason: "Integration test",
         idempotencyKey: `${key}-cancel`,
       });
     }

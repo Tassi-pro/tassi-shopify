@@ -74,7 +74,9 @@ describe("retryShipment", () => {
 
   it("goes on when Tassi says there is nothing left to cancel", async () => {
     repository.findShopShipment.mockResolvedValue(shipment());
-    cancelShipment.mockRejectedValueOnce(TassiApiError.fromResponse(422, JSON.stringify({ message: "Déjà annulée" })));
+    cancelShipment.mockRejectedValueOnce(
+      TassiApiError.fromResponse(422, JSON.stringify({ message: "Already cancelled" })),
+    );
 
     expect((await retryShipment(ADMIN, SHOP, 7)).ok).toBe(true);
     expect(shipPaidOrder).toHaveBeenCalled();

@@ -4,6 +4,7 @@
  * Tassi generates the label once a carrier accepted the shipment. Its PDF link expires
  * after 2 hours, so it is fetched each time the page opens and never stored.
  */
+import { DEFAULT_LOCALE, t, type Locale } from "../../i18n";
 import { createLogger } from "../../infrastructure/logging/logger.server";
 import { findShopShipment, type ShipmentRow } from "../../infrastructure/persistence/shipment.repository.server";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
@@ -26,19 +27,23 @@ export function canHaveLabel(shipment: Pick<ShipmentRow, "status" | "tassiShipme
   return shipment.status === "confirmed" && shipment.tassiShipmentId !== null;
 }
 
-export async function getShippingLabel(shop: string, shipmentId: number): Promise<ShippingLabelResult> {
+export async function getShippingLabel(
+  shop: string,
+  shipmentId: number,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<ShippingLabelResult> {
   const shipment = Number.isInteger(shipmentId) ? await findShopShipment(shop, shipmentId) : null;
   if (!shipment) return { status: "not_found" };
 
   const { orderName } = shipment;
   if (!canHaveLabel(shipment) || shipment.tassiShipmentId === null) {
-    return { status: "unavailable", orderName, reason: unavailableReason(shipment.status) };
+    return { status: "unavailable", orderName, reason: unavailableReason(shipment.status, locale) };
   }
   if (endedBeforePickup(shipment)) {
     return {
       status: "unavailable",
       orderName,
-      reason: "Cette expédition a pris fin avant l'enlèvement. Relancez-la depuis la page Expéditions.",
+      reason: t(locale, "label.reason.ended"),
     };
   }
 
@@ -51,14 +56,14 @@ export async function getShippingLabel(shop: string, shipmentId: number): Promis
       : { status: "not_ready", orderName };
   } catch (error) {
     if (!isTemporaryTassiFailure(error)) throw error;
-    logger.warn(`${shop} : ${orderName} : Tassi injoignable :`, error);
+    logger.warn(`${shop}: ${orderName}: Tassi unreachable:`, error);
     return { status: "unreachable", orderName };
   }
 }
 
-function unavailableReason(status: string): string {
-  if (status === "cancelled") return "L'expédition a été annulée.";
-  if (status === "failed") return "Tassi n'a pas créé cette expédition.";
+function unavailableReason(status: string, locale: Locale): string {
+  if (status === "cancelled") return t(locale, "label.reason.cancelled");
+  if (status === "failed") return t(locale, "label.reason.failed");
 
-  return "Cette expédition n'existe pas chez Tassi.";
+  return t(locale, "label.reason.unknown");
 }

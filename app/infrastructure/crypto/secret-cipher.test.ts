@@ -6,7 +6,7 @@ import { decryptSecret, encryptSecret, maskSecret } from "./secret-cipher.server
 
 const KEY = "tassi_sec_mkp_0000000000000000000000000000abcd"; // fake key, never a real one in a test
 
-describe("chiffrement des clés API", () => {
+describe("API key encryption", () => {
   const original = process.env.TASSI_ENCRYPTION_KEY;
 
   beforeEach(() => {
@@ -17,22 +17,22 @@ describe("chiffrement des clés API", () => {
     process.env.TASSI_ENCRYPTION_KEY = original;
   });
 
-  it("déchiffre ce qu'il a chiffré", () => {
+  it("decrypts what it encrypted", () => {
     expect(decryptSecret(encryptSecret(KEY))).toBe(KEY);
   });
 
-  it("ne stocke jamais la clé en clair", () => {
+  it("never stores the key in plain text", () => {
     const stored = encryptSecret(KEY);
 
     expect(stored).not.toContain("tassi_sec");
     expect(stored.startsWith("v1:")).toBe(true);
   });
 
-  it("donne un résultat différent à chaque chiffrement", () => {
+  it("gives a different result on each encryption", () => {
     expect(encryptSecret(KEY)).not.toBe(encryptSecret(KEY));
   });
 
-  it("détecte une valeur modifiée en base", () => {
+  it("detects a value modified in the database", () => {
     const parts = encryptSecret(KEY).split(":");
     const data = Buffer.from(parts[3], "base64");
     data[0] ^= 1; // flip a single bit
@@ -41,20 +41,20 @@ describe("chiffrement des clés API", () => {
     expect(() => decryptSecret(parts.join(":"))).toThrow();
   });
 
-  it("refuse de déchiffrer avec une autre clé de chiffrement", () => {
+  it("refuses to decrypt with another encryption key", () => {
     const stored = encryptSecret(KEY);
     process.env.TASSI_ENCRYPTION_KEY = randomBytes(32).toString("base64");
 
     expect(() => decryptSecret(stored)).toThrow();
   });
 
-  it("exige une clé de chiffrement valide", () => {
+  it("requires a valid encryption key", () => {
     process.env.TASSI_ENCRYPTION_KEY = "trop-courte";
 
-    expect(() => encryptSecret(KEY)).toThrow(/32 octets/);
+    expect(() => encryptSecret(KEY)).toThrow(/32 bytes/);
   });
 
-  it("masque la clé pour l'affichage", () => {
+  it("masks the key for display", () => {
     expect(maskSecret(KEY)).toBe("tassi_sec_…abcd");
   });
 });

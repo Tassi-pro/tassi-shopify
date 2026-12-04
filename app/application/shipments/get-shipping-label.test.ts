@@ -43,7 +43,7 @@ describe("getShippingLabel", () => {
     expect(await getShippingLabel(SHOP, 7)).toEqual({
       status: "unavailable",
       orderName: "#1042",
-      reason: "L'expédition a été annulée.",
+      reason: "The shipment was cancelled.",
     });
     expect(latestLabel).not.toHaveBeenCalled();
   });

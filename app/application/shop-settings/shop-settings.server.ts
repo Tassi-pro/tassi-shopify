@@ -34,7 +34,7 @@ export interface ShopTassiContext {
 /** The shop has not entered its API key or its pickup point yet. */
 export class ShopNotConfiguredError extends Error {
   constructor(shop: string) {
-    super(`La boutique ${shop} n'a pas encore configuré sa clé API Tassi et son point de collecte.`);
+    super(`Shop ${shop} has not configured its Tassi API key and pickup point yet.`);
     this.name = "ShopNotConfiguredError";
   }
 }

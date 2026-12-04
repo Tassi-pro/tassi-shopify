@@ -65,7 +65,7 @@ export async function createFulfillment(
       trackingInfo: input.trackingInfo,
     },
   });
-  assertNoUserErrors("La création de la livraison", fulfillmentCreate.userErrors);
+  assertNoUserErrors("Fulfillment creation", fulfillmentCreate.userErrors);
 
   return fulfillmentCreate.fulfillment?.id ?? null;
 }
@@ -80,5 +80,5 @@ export async function createFulfillmentEvent(
   }>(admin, FULFILLMENT_EVENT_MUTATION, {
     event: { fulfillmentId: input.fulfillmentId, status: input.status, happenedAt: input.happenedAt.toISOString() },
   });
-  assertNoUserErrors("L'événement de suivi", fulfillmentEventCreate.userErrors);
+  assertNoUserErrors("Tracking event", fulfillmentEventCreate.userErrors);
 }

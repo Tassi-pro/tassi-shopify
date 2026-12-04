@@ -47,14 +47,14 @@ export async function syncShopifyFulfillment(
   if (!status) return;
 
   await createFulfillmentEvent(admin, { fulfillmentId, status, happenedAt });
-  logger.info(`${shop} : ${shipment.orderName} → suivi ${status}`);
+  logger.info(`${shop}: ${shipment.orderName} → tracking ${status}`);
 }
 
 /** Creates the fulfillment. null when the merchant already shipped everything by hand: nothing is touched. */
 async function markOrderShipped(admin: ShopifyAdmin, shop: string, shipment: ShipmentRow): Promise<string | null> {
   const fulfillmentOrderIds = await findOpenFulfillmentOrders(admin, shipment.shopifyOrderId);
   if (fulfillmentOrderIds.length === 0) {
-    logger.info(`${shop} : ${shipment.orderName} déjà expédiée dans Shopify, rien à faire`);
+    logger.info(`${shop}: ${shipment.orderName} already fulfilled in Shopify, nothing to do`);
     return null;
   }
 
@@ -65,7 +65,7 @@ async function markOrderShipped(admin: ShopifyAdmin, shop: string, shipment: Shi
   if (!fulfillmentId) return null;
 
   await recordShopifyFulfillment(shipment.id, fulfillmentId);
-  logger.info(`${shop} : ${shipment.orderName} marquée expédiée (${fulfillmentId})`);
+  logger.info(`${shop}: ${shipment.orderName} marked as fulfilled (${fulfillmentId})`);
 
   return fulfillmentId;
 }

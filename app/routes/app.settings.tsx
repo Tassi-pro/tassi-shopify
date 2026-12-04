@@ -9,12 +9,14 @@ import {
   type UpdateSettingsResult,
 } from "../application/shop-settings/update-shop-settings.server";
 import { isProductionAllowed } from "../infrastructure/config/env.server";
+import { localeFromRequest, t, type Locale } from "../i18n";
 import { authenticate } from "../shopify.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
 
   return {
+    locale: localeFromRequest(request),
     settings: await getShopSettingsView(session.shop),
     productionAllowed: isProductionAllowed(),
   };
@@ -23,7 +25,12 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
 export const action = async ({ request }: ActionFunctionArgs): Promise<UpdateSettingsResult> => {
   const { admin, session } = await authenticate.admin(request);
 
-  return updateShopSettings(admin, session.shop, readSettingsForm(await request.formData()));
+  return updateShopSettings(
+    admin,
+    session.shop,
+    readSettingsForm(await request.formData()),
+    localeFromRequest(request),
+  );
 };
 
 function readSettingsForm(form: FormData): SettingsForm {
@@ -38,86 +45,86 @@ function readSettingsForm(form: FormData): SettingsForm {
 // ─── View ───────────────────────────────────────────────────────────────────
 
 export default function Settings() {
-  const { settings, productionAllowed } = useLoaderData<typeof loader>();
+  const { locale, settings, productionAllowed } = useLoaderData<typeof loader>();
   const result = useActionData<typeof action>();
   const saving = useNavigation().state === "submitting";
 
   return (
-    <s-page heading="Réglages Tassi">
-      {result && <ResultBanner result={result} />}
+    <s-page heading={t(locale, "settings.title")}>
+      {result && <ResultBanner locale={locale} result={result} />}
 
       <Form method="post">
         <s-stack gap="base">
-          <s-section heading="Compte Tassi">
+          <s-section heading={t(locale, "settings.account.heading")}>
             <s-stack gap="base">
               <s-stack direction="inline" gap="small" alignItems="center">
-                <s-text>Environnement actuel :</s-text>
-                <EnvironmentBadge environment={settings.environment} />
+                <s-text>{t(locale, "settings.account.current_env")}</s-text>
+                <EnvironmentBadge locale={locale} environment={settings.environment} />
               </s-stack>
               <s-password-field
                 name="apiKey"
-                label="Clé API secrète"
+                label={t(locale, "settings.api_key.label")}
                 placeholder={settings.apiKeyMasked ?? "tassi_sec_…"}
                 details={
                   settings.apiKeyMasked
-                    ? `Clé enregistrée : ${settings.apiKeyMasked}. Laissez vide pour la garder.`
-                    : "Votre clé secrète, dans le tableau de bord Tassi, page Clés API."
+                    ? t(locale, "settings.api_key.saved", { key: settings.apiKeyMasked })
+                    : t(locale, "settings.api_key.help")
                 }
                 autocomplete="off"
               />
-              <s-select name="environment" label="Environnement" value={settings.environment}>
-                <s-option value="sandbox">Sandbox (tests, paiements fictifs)</s-option>
+              <s-select name="environment" label={t(locale, "settings.env.label")} value={settings.environment}>
+                <s-option value="sandbox">{t(locale, "settings.env.sandbox")}</s-option>
                 <s-option value="production" disabled={!productionAllowed}>
-                  {productionAllowed ? "Production" : "Production (bientôt disponible)"}
+                  {t(locale, productionAllowed ? "settings.env.production" : "settings.env.production_soon")}
                 </s-option>
               </s-select>
             </s-stack>
           </s-section>
 
-          <s-section heading="Point de collecte">
+          <s-section heading={t(locale, "settings.pickup.heading")}>
             <s-number-field
               name="pickupPointId"
-              label="Identifiant du point de collecte"
+              label={t(locale, "settings.pickup.label")}
               value={settings.pickupPointId ? String(settings.pickupPointId) : ""}
               min={1}
               step={1}
-              details="Le lieu où les transporteurs récupèrent vos colis. Créez-le dans votre tableau de bord Tassi, avec ses coordonnées GPS."
+              details={t(locale, "settings.pickup.help")}
             />
           </s-section>
 
-          <s-section heading="Frais de port de secours">
+          <s-section heading={t(locale, "settings.fallback.heading")}>
             <s-text-field
               name="fallbackRate"
-              label="Montant affiché si Tassi ne répond pas à temps"
+              label={t(locale, "settings.fallback.label")}
               value={settings.fallbackRate ?? ""}
               suffix="€"
-              placeholder="Par exemple 5,50"
-              details="Si Tassi est lent ou indisponible au moment du paiement, vos clients voient « Livraison Tassi » à ce prix au lieu de ne pas voir Tassi. La commande est ensuite expédiée en Tassi Standard, au prix réel de Tassi. Laissez vide pour ne rien afficher."
+              placeholder={t(locale, "settings.fallback.placeholder")}
+              details={t(locale, "settings.fallback.help")}
             />
           </s-section>
 
-          <PhoneRequiredSection />
+          <PhoneRequiredSection locale={locale} />
 
-          <s-section heading="Connexions">
+          <s-section heading={t(locale, "settings.connections.heading")}>
             <s-stack gap="base">
               <ConnectionStatus
-                label="Tarifs Tassi au paiement"
+                label={t(locale, "settings.connections.rates")}
                 active={Boolean(settings.carrierServiceId)}
-                activeText="Vos clients voient les tarifs Tassi au moment du paiement."
-                inactiveText="S'activent à l'enregistrement des réglages, si votre forfait Shopify le permet."
+                activeText={t(locale, "settings.connections.rates_on")}
+                inactiveText={t(locale, "settings.connections.rates_off")}
               />
               <ConnectionStatus
-                label="Suivi automatique des colis"
+                label={t(locale, "settings.connections.tracking")}
                 active={settings.trackingActive}
-                activeText="Tassi informe l'app de chaque étape : les commandes passent « Expédiée » et vos clients suivent leur colis."
-                inactiveText="S'active à l'enregistrement des réglages."
+                activeText={t(locale, "settings.connections.tracking_on")}
+                inactiveText={t(locale, "settings.connections.tracking_off")}
               />
             </s-stack>
           </s-section>
 
           <s-stack direction="inline" justifyContent="end">
             <s-button type="submit" variant="primary" loading={saving}>
-              Enregistrer
+              {t(locale, "settings.save")}
             </s-button>
           </s-stack>
         </s-stack>
@@ -127,26 +134,21 @@ export default function Settings() {
 }
 
 /** Shopify gives no API to read this checkout setting: the merchant is told how to check it. */
-function PhoneRequiredSection() {
+function PhoneRequiredSection({ locale }: { locale: Locale }) {
   return (
-    <s-section heading="Téléphone du client">
+    <s-section heading={t(locale, "settings.phone.heading")}>
       <s-stack gap="base">
-        <s-banner tone="warning" heading="Rendez le téléphone obligatoire au paiement">
-          <s-paragraph>
-            Le transporteur appelle le client pour la livraison : sans numéro de téléphone, Tassi refuse
-            l&apos;expédition.
-          </s-paragraph>
+        <s-banner tone="warning" heading={t(locale, "settings.phone.banner")}>
+          <s-paragraph>{t(locale, "settings.phone.banner_body")}</s-paragraph>
         </s-banner>
         <s-ordered-list>
-          <s-list-item>Ouvrez Paramètres, puis Checkout.</s-list-item>
-          <s-list-item>
-            Dans les champs du formulaire client, trouvez le numéro de téléphone de l&apos;adresse de livraison.
-          </s-list-item>
-          <s-list-item>Choisissez « Obligatoire », puis enregistrez.</s-list-item>
+          <s-list-item>{t(locale, "settings.phone.step1")}</s-list-item>
+          <s-list-item>{t(locale, "settings.phone.step2")}</s-list-item>
+          <s-list-item>{t(locale, "settings.phone.step3")}</s-list-item>
         </s-ordered-list>
         <s-box>
           <s-button href="shopify://admin/settings/checkout" target="_blank">
-            Ouvrir les réglages du checkout
+            {t(locale, "settings.phone.cta")}
           </s-button>
         </s-box>
       </s-stack>
@@ -154,11 +156,11 @@ function PhoneRequiredSection() {
   );
 }
 
-function EnvironmentBadge({ environment }: { environment: string }) {
+function EnvironmentBadge({ locale, environment }: { locale: Locale; environment: string }) {
   return environment === "production" ? (
-    <s-badge tone="success">Production</s-badge>
+    <s-badge tone="success">{t(locale, "settings.env.production")}</s-badge>
   ) : (
-    <s-badge tone="warning">Sandbox : paiements fictifs</s-badge>
+    <s-badge tone="warning">{t(locale, "settings.env.badge_sandbox")}</s-badge>
   );
 }
 
@@ -177,17 +179,17 @@ function ConnectionStatus(props: { label: string; active: boolean; activeText: s
   );
 }
 
-function ResultBanner({ result }: { result: UpdateSettingsResult }) {
+function ResultBanner({ locale, result }: { locale: Locale; result: UpdateSettingsResult }) {
   if (!result.ok) {
     return (
-      <s-banner tone="critical" heading="Les réglages n'ont pas été enregistrés">
+      <s-banner tone="critical" heading={t(locale, "settings.result.error")}>
         <Paragraphs lines={result.errors} />
       </s-banner>
     );
   }
 
   return (
-    <s-banner tone={result.warnings.length > 0 ? "warning" : "success"} heading="Réglages enregistrés">
+    <s-banner tone={result.warnings.length > 0 ? "warning" : "success"} heading={t(locale, "settings.result.saved")}>
       <Paragraphs lines={result.warnings} />
     </s-banner>
   );

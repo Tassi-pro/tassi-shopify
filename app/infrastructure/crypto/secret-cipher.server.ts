@@ -35,7 +35,7 @@ export function encryptSecret(plain: string): string {
 export function decryptSecret(stored: string): string {
   const [version, iv, tag, encrypted] = stored.split(SEPARATOR);
   if (version !== FORMAT_VERSION || !iv || !tag || !encrypted) {
-    throw new Error("Valeur chiffrée illisible.");
+    throw new Error("Unreadable encrypted value.");
   }
 
   const decipher = createDecipheriv(ALGORITHM, encryptionKey(), Buffer.from(iv, "base64"));
@@ -54,7 +54,7 @@ export function maskSecret(plain: string): string {
 function encryptionKey(): Buffer {
   const key = Buffer.from(encryptionKeyBase64(), "base64");
   if (key.length !== KEY_LENGTH_BYTES) {
-    throw new Error("TASSI_ENCRYPTION_KEY doit faire 32 octets encodés en base64 (openssl rand -base64 32).");
+    throw new Error("TASSI_ENCRYPTION_KEY must be 32 bytes encoded in base64 (openssl rand -base64 32).");
   }
 
   return key;

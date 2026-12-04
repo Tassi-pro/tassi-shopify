@@ -11,9 +11,9 @@ import { handleTassiEvent, type TassiEventOutcome } from "../application/tassi-w
 
 const RESPONSES: Record<TassiEventOutcome, () => Response> = {
   handled: () => new Response(),
-  unknown_shop: () => new Response("Boutique inconnue", { status: 404 }),
+  unknown_shop: () => new Response("Unknown shop", { status: 404 }),
   invalid_signature: () => new Response("Signature invalide", { status: 400 }),
-  retry_later: () => new Response("Mise à jour Shopify impossible, réessayer", { status: 500 }),
+  retry_later: () => new Response("Shopify update failed, retry", { status: 500 }),
 };
 
 export const action = async ({ request, params }: ActionFunctionArgs) => {

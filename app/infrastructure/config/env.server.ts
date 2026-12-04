@@ -37,13 +37,13 @@ export function tassiBaseUrl(environment: TassiEnvironment): string {
 export function encryptionKeyBase64(): string {
   return requireVariable(
     "TASSI_ENCRYPTION_KEY",
-    "TASSI_ENCRYPTION_KEY n'est pas configurée (générer avec : openssl rand -base64 32).",
+    "TASSI_ENCRYPTION_KEY is not set (generate one with: openssl rand -base64 32).",
   );
 }
 
 /** Public URL of this app, as known by Shopify. */
 export function shopifyAppUrl(): string {
-  return requireVariable("SHOPIFY_APP_URL", "SHOPIFY_APP_URL n'est pas définie.");
+  return requireVariable("SHOPIFY_APP_URL", "SHOPIFY_APP_URL is not set.");
 }
 
 /** Customer tracking link template, e.g. "https://track.example/{tracking_number}". Optional. */

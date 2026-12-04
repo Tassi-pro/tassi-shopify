@@ -14,7 +14,7 @@ function fakeFetch(...prepared: Prepared[]) {
   const fn = (async (url: string | URL, init: RequestInit = {}) => {
     calls.push({ url: String(url), init });
     const next = prepared.shift();
-    if (!next) throw new Error("Aucune réponse préparée");
+    if (!next) throw new Error("No response prepared");
     if (next instanceof Error) throw next;
     return next;
   }) as typeof fetch;
@@ -66,7 +66,7 @@ const SHIPMENT = {
 // ─── Tests ──────────────────────────────────────────────────────────────────
 
 describe("transport", () => {
-  it("envoie la clé, le User-Agent et le JSON", async () => {
+  it("sends the key, the User-Agent and the JSON", async () => {
     const { client, calls } = makeClient([json(200, { rates: [], international: false })]);
 
     await client.getRates(RATES);
@@ -79,17 +79,17 @@ describe("transport", () => {
     expect(JSON.parse(calls[0].init.body as string)).toEqual(RATES);
   });
 
-  it("refuse une clé qui n'est pas secrète", () => {
-    expect(() => new TassiClient({ apiKey: "tassi_pub_123" })).toThrow(/clé secrète/);
+  it("rejects a key that is not secret", () => {
+    expect(() => new TassiClient({ apiKey: "tassi_pub_123" })).toThrow(/secret key/);
   });
 
-  it("refuse une clé collée avec un retour à la ligne, sans la recopier dans l'erreur", () => {
+  it("rejects a key pasted with a line break, without echoing it in the error", () => {
     const pasted = "tassi_sec_mkp_abc\ntassi_sec_mkp_def";
-    expect(() => new TassiClient({ apiKey: pasted })).toThrow(/clé secrète/);
+    expect(() => new TassiClient({ apiKey: pasted })).toThrow(/secret key/);
     expect(() => new TassiClient({ apiKey: pasted })).not.toThrow(/abc/);
   });
 
-  it("transforme une erreur de l'API en TassiApiError", async () => {
+  it("turns an API error into a TassiApiError", async () => {
     const { client } = makeClient([json(422, { message: "No route available (no_carrier_for_segments)", errors: {} })]);
 
     const error = await client.getRates(RATES).catch((e: unknown) => e);
@@ -99,27 +99,27 @@ describe("transport", () => {
     expect((error as TassiApiError).message).toBe("No route available (no_carrier_for_segments)");
   });
 
-  it("lit un message sous forme de liste", async () => {
-    const { client } = makeClient([json(422, { message: ["Name doit être rempli(e)", "City doit être rempli(e)"] })]);
+  it("reads a message given as a list", async () => {
+    const { client } = makeClient([json(422, { message: ["Name must be filled in", "City must be filled in"] })]);
 
     const error = (await client
       .request("POST", "/marketplace_module/pickup_points", { body: {} })
       .catch((e) => e)) as TassiApiError;
 
-    expect(error.messages).toEqual(["Name doit être rempli(e)", "City doit être rempli(e)"]);
-    expect(error.message).toBe("Name doit être rempli(e) ; City doit être rempli(e)");
+    expect(error.messages).toEqual(["Name must be filled in", "City must be filled in"]);
+    expect(error.message).toBe("Name must be filled in; City must be filled in");
   });
 
-  it("gère un corps d'erreur non JSON", async () => {
+  it("handles a non-JSON error body", async () => {
     const { client } = makeClient([new Response("<html>Bad gateway</html>", { status: 502 })], { maxRetries: 0 });
 
     const error = (await client.getWallet().catch((e) => e)) as TassiApiError;
 
     expect(error.kind).toBe("server");
-    expect(error.message).toBe("Erreur HTTP 502 renvoyée par l'API Tassi");
+    expect(error.message).toBe("HTTP error 502 returned by the Tassi API");
   });
 
-  it("le suivi public part sans clé", async () => {
+  it("public tracking is sent without a key", async () => {
     const { client, calls } = makeClient([json(200, { shipment: {} })]);
 
     await client.tracking("TRK_D28A6BEF46281A67");
@@ -129,8 +129,8 @@ describe("transport", () => {
   });
 });
 
-describe("nouveaux essais", () => {
-  it("réessaie une lecture après une 5xx", async () => {
+describe("retries", () => {
+  it("retries a read after a 5xx", async () => {
     const { client, calls, sleeps } = makeClient([json(503, {}), json(500, {}), json(200, { wallet: {} })]);
 
     await client.getWallet();
@@ -139,27 +139,27 @@ describe("nouveaux essais", () => {
     expect(sleeps).toHaveLength(2);
   });
 
-  it("abandonne après maxRetries", async () => {
+  it("gives up after maxRetries", async () => {
     const { client, calls } = makeClient([json(500, {}), json(500, {}), json(500, {})]);
 
     await expect(client.getWallet()).rejects.toBeInstanceOf(TassiApiError);
     expect(calls).toHaveLength(3);
   });
 
-  it("transforme une panne réseau en TassiNetworkError", async () => {
+  it("turns a network failure into a TassiNetworkError", async () => {
     const { client } = makeClient([new TypeError("fetch failed")], { maxRetries: 0 });
 
     await expect(client.getWallet()).rejects.toBeInstanceOf(TassiNetworkError);
   });
 
-  it("ne réessaie jamais une 4xx", async () => {
+  it("never retries a 4xx", async () => {
     const { client, calls } = makeClient([json(422, { message: "Insufficient funds" })]);
 
     await expect(client.confirmShipment(614, "order-1042-confirm")).rejects.toBeInstanceOf(TassiApiError);
     expect(calls).toHaveLength(1);
   });
 
-  it("garde la même Idempotency-Key à chaque essai", async () => {
+  it("keeps the same Idempotency-Key on every attempt", async () => {
     const { client, calls } = makeClient([
       new TypeError("fetch failed"),
       json(503, {}),
@@ -174,7 +174,7 @@ describe("nouveaux essais", () => {
     expect(new Set(keys).size).toBe(1);
   });
 
-  it("respecte Retry-After", async () => {
+  it("honors Retry-After", async () => {
     const { client, sleeps } = makeClient([json(429, {}, { "Retry-After": "3" }), json(200, { wallet: {} })]);
 
     await client.getWallet();
@@ -183,52 +183,52 @@ describe("nouveaux essais", () => {
   });
 });
 
-describe("expéditions", () => {
+describe("shipments", () => {
   const problems = async (call: () => Promise<unknown>) => {
     const error = await call().catch((e: unknown) => e);
     expect(error).toBeInstanceOf(TassiValidationError);
     return (error as TassiValidationError).problems;
   };
 
-  it("exige au moins un article, sans appel réseau", async () => {
+  it("requires at least one item, without a network call", async () => {
     const { client, calls } = makeClient([]);
 
     const list = await problems(() =>
       client.createShipment({ ...SHIPMENT, package: { ...SHIPMENT.package, items: [] } }),
     );
 
-    expect(list).toContain("Le colis doit contenir au moins un article.");
+    expect(list).toContain("The parcel must contain at least one item.");
     expect(calls).toHaveLength(0);
   });
 
-  it("exige l'adresse, même avec des coordonnées", async () => {
+  it("requires the address, even with coordinates", async () => {
     const { client } = makeClient([]);
     const customer = { ...SHIPMENT.customer, address: "", latitude: 9.35, longitude: 2.63 };
 
     const list = await problems(() => client.createShipment({ ...SHIPMENT, customer }));
 
-    expect(list).toContain("Destinataire : l'adresse est obligatoire, même avec des coordonnées GPS.");
+    expect(list).toContain("Recipient: address is required, even with GPS coordinates.");
   });
 
-  it("exige un code SH à l'international", async () => {
+  it("requires an HS code for international shipments", async () => {
     const { client } = makeClient([]);
 
     const list = await problems(() => client.createShipment(SHIPMENT, { international: true }));
 
-    expect(list).toEqual(["Article 1 : le code SH est obligatoire pour un envoi international."]);
+    expect(list).toEqual(["Item 1: the HS code is required for an international shipment."]);
   });
 
-  it("refuse une autre devise que l'euro", async () => {
+  it("rejects a currency other than the euro", async () => {
     const { client } = makeClient([]);
 
     const list = await problems(() =>
       client.createShipment({ ...SHIPMENT, package: { ...SHIPMENT.package, currency: "XOF" } }),
     );
 
-    expect(list).toEqual(["Seul l'euro (EUR) est accepté."]);
+    expect(list).toEqual(["Only the euro (EUR) is accepted."]);
   });
 
-  it("annule sans corps si aucune raison n'est donnée", async () => {
+  it("cancels without a body when no reason is given", async () => {
     const { client, calls } = makeClient([json(200, { message: "ok" })]);
 
     await client.cancelShipment(329);
@@ -237,7 +237,7 @@ describe("expéditions", () => {
     expect(calls[0].init.body).toBeUndefined();
   });
 
-  it("le prix à afficher est total_price, pas cost", () => {
+  it("the price to display is total_price, not cost", () => {
     const rates = {
       rates: [{ option_type: "economy" as const, total_price: "11.35", carrier_cost: "11.13" }],
       international: false,
@@ -252,14 +252,14 @@ describe("expéditions", () => {
     expect(findOption(created, "express")).toBeUndefined();
   });
 
-  it("dérive des clés d'idempotence stables", () => {
+  it("derives stable idempotency keys", () => {
     expect(idempotencyKeyForOrder("1042", "confirm")).toBe("order-1042-confirm");
     expect(idempotencyKeyForOrder("#1042", "create", 2)).toBe("order-1042-create-2");
   });
 });
 
 describe("wallet", () => {
-  it("convertit les montants du wallet en chaînes", async () => {
+  it("converts wallet amounts to strings", async () => {
     // Raw body, exactly as the sandbox returned it during our tests.
     const raw = '{"wallet":{"balance":1000.0,"held_amount":11.35,"available_balance":988.65,"currency":"EUR"}}';
     const { client, calls } = makeClient([new Response(raw, { status: 200 })]);

@@ -10,18 +10,18 @@ const PAYLOAD =
   '{"id":4812,"type":"package.delivered","created_at":"2026-11-11T14:32:05Z","data":{"object":{"object":"package","id":22,"status":"delivered","updated_at":"2026-11-11T14:32:04.000Z"}}}';
 const header = (secret = SECRET, t = NOW) => `t=${t},v1=${signTassiPayload(PAYLOAD, t, secret)}`;
 
-// Test vector published at https://docs.tassi.pro/fr/webhooks/signatures ("Tester votre vérification").
+// Test vector published at https://docs.tassi.pro/fr/webhooks/signatures ("Test your verification").
 const DOCS_TIMESTAMP = 1794407525;
 const DOCS_BODY =
   '{"id":4812,"type":"package.delivered","created_at":"2026-11-11T14:32:05Z","data":{"object":{"object":"package","id":22,"tracking_number":"TRK_0D71B5A9E0AAD29F","status":"delivered","previous_status":"out_for_delivery"}}}';
 const DOCS_HEADER = `t=${DOCS_TIMESTAMP},v1=689412a880a8aaacdc601e0ee77bdb8cbc3500c6491489d6c085dc9a86c90b2c`;
 
-describe("exemple de la documentation Tassi", () => {
-  it("accepte l'exemple publié", () => {
+describe("example from the Tassi documentation", () => {
+  it("accepts the published example", () => {
     expect(() => verifyTassiSignature(DOCS_BODY, DOCS_HEADER, SECRET, { now: DOCS_TIMESTAMP })).not.toThrow();
   });
 
-  it("refuse le même corps modifié d'un seul caractère", () => {
+  it("rejects the same body modified by a single character", () => {
     const tampered = DOCS_BODY.replace('"id":22', '"id":23');
     expect(() => verifyTassiSignature(tampered, DOCS_HEADER, SECRET, { now: DOCS_TIMESTAMP })).toThrow(
       TassiSignatureError,
@@ -30,46 +30,46 @@ describe("exemple de la documentation Tassi", () => {
 });
 
 describe("webhooks", () => {
-  it("calcule la même signature que openssl (et que la lib PHP)", () => {
+  it("computes the same signature as openssl (and the PHP lib)", () => {
     expect(signTassiPayload(PAYLOAD, NOW, SECRET)).toBe(
       "87265452db7b1de5e4f0610ebe5566ecd017ea4e596a824f3b1c79f29f1e41ef",
     );
   });
 
-  it("accepte un webhook valide", () => {
+  it("accepts a valid webhook", () => {
     const event = constructTassiEvent(PAYLOAD, header(), SECRET, { now: NOW + 10 });
 
     expect(event.id).toBe(4812);
     expect(event.type).toBe("package.delivered");
   });
 
-  it("tolère les espaces et les majuscules", () => {
+  it("tolerates spaces and uppercase", () => {
     const sig = signTassiPayload(PAYLOAD, NOW, SECRET).toUpperCase();
 
     expect(() => verifyTassiSignature(PAYLOAD, `t=${NOW}, v1=${sig}`, SECRET, { now: NOW })).not.toThrow();
   });
 
-  it("refuse un mauvais secret", () => {
+  it("rejects a wrong secret", () => {
     expect(() => verifyTassiSignature(PAYLOAD, header(), "whsec_autre", { now: NOW })).toThrow(TassiSignatureError);
   });
 
-  it("refuse un corps ré-encodé", () => {
+  it("rejects a re-encoded body", () => {
     const reencoded = JSON.stringify(JSON.parse(PAYLOAD), null, 2);
 
     expect(() => verifyTassiSignature(reencoded, header(), SECRET, { now: NOW })).toThrow(TassiSignatureError);
   });
 
-  it("refuse un webhook trop ancien", () => {
-    expect(() => verifyTassiSignature(PAYLOAD, header(), SECRET, { now: NOW + 301 })).toThrow(/Horodatage/);
+  it("rejects a webhook that is too old", () => {
+    expect(() => verifyTassiSignature(PAYLOAD, header(), SECRET, { now: NOW + 301 })).toThrow(/Timestamp/);
   });
 
-  it("accepte l'ancien et le nouveau secret pendant une rotation", () => {
+  it("accepts the old and the new secret during a rotation", () => {
     expect(() =>
       verifyTassiSignature(PAYLOAD, header("whsec_nouveau"), [SECRET, "whsec_nouveau"], { now: NOW }),
     ).not.toThrow();
   });
 
-  it.each([null, "", "t=1762871525", "v1=abc", "t=abc,v1=abc"])("refuse l'en-tête mal formé %s", (bad) => {
+  it.each([null, "", "t=1762871525", "v1=abc", "t=abc,v1=abc"])("rejects the malformed header %s", (bad) => {
     expect(() => verifyTassiSignature(PAYLOAD, bad, SECRET, { now: NOW })).toThrow(TassiSignatureError);
   });
 });

@@ -2,6 +2,7 @@
  * Read side of the home page: what is left to set up, where the shipments stand,
  * and how much money is left on the Tassi wallet.
  */
+import { DEFAULT_LOCALE, t, type Locale } from "../../i18n";
 import { createLogger } from "../../infrastructure/logging/logger.server";
 import { countShipmentsByStatus } from "../../infrastructure/persistence/shipment.repository.server";
 import { findShopSettings, type ShopSettings } from "../../infrastructure/persistence/shop-settings.repository.server";
@@ -35,7 +36,7 @@ const WALLET_TUNING: TassiClientTuning = { timeoutMs: 3000, maxRetries: 0 };
 
 const logger = createLogger("home");
 
-export async function getHomeDashboard(shop: string): Promise<HomeDashboard> {
+export async function getHomeDashboard(shop: string, locale: Locale = DEFAULT_LOCALE): Promise<HomeDashboard> {
   const settings = await findShopSettings(shop);
   const configured = isShopConfigured(settings);
 
@@ -44,30 +45,30 @@ export async function getHomeDashboard(shop: string): Promise<HomeDashboard> {
     configured ? loadWallet(shop) : Promise.resolve(null),
   ]);
 
-  return { configured, setup: setupSteps(settings), shipments: summarizeShipments(counts), wallet };
+  return { configured, setup: setupSteps(settings, locale), shipments: summarizeShipments(counts), wallet };
 }
 
-function setupSteps(settings: ShopSettings): SetupStep[] {
+function setupSteps(settings: ShopSettings, locale: Locale): SetupStep[] {
   return [
     {
-      label: "Clé API Tassi",
+      label: t(locale, "home.setup.api_key"),
       done: settings.apiKey !== null,
-      hint: "Saisissez votre clé secrète dans les réglages.",
+      hint: t(locale, "home.setup.api_key.hint"),
     },
     {
-      label: "Point de collecte",
+      label: t(locale, "home.setup.pickup_point"),
       done: settings.pickupPointId !== null,
-      hint: "Indiquez où les transporteurs récupèrent vos colis.",
+      hint: t(locale, "home.setup.pickup_point.hint"),
     },
     {
-      label: "Tarifs Tassi au paiement",
+      label: t(locale, "home.setup.checkout_rates"),
       done: settings.carrierServiceId !== null,
-      hint: "S'activent à l'enregistrement des réglages, si votre forfait Shopify le permet.",
+      hint: t(locale, "home.setup.checkout_rates.hint"),
     },
     {
-      label: "Suivi automatique des colis",
+      label: t(locale, "home.setup.tracking"),
       done: settings.tassiWebhook !== null,
-      hint: "S'active à l'enregistrement des réglages.",
+      hint: t(locale, "home.setup.tracking.hint"),
     },
   ];
 }
@@ -83,7 +84,7 @@ async function loadWallet(shop: string): Promise<WalletView | null> {
       currency: String(wallet.currency ?? "EUR"),
     };
   } catch (error) {
-    logger.warn(`${shop} : solde du wallet indisponible :`, error);
+    logger.warn(`${shop}: wallet balance unavailable:`, error);
     return null;
   }
 }

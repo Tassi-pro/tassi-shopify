@@ -14,7 +14,7 @@ const ORDER: ShopifyOrder = {
   name: "#1001",
   email: "client@example.com",
   currency: "EUR",
-  shipping_lines: [{ code: "tassi_economy", title: "Tassi Économique", source: "Tassi", price: "3.59" }],
+  shipping_lines: [{ code: "tassi_economy", title: "Tassi Economy", source: "Tassi", price: "3.59" }],
   shipping_address: {
     first_name: "Ricardo",
     last_name: "Murphy",
@@ -29,19 +29,19 @@ const ORDER: ShopifyOrder = {
   line_items: [{ title: "Tassi-product", quantity: 1, grams: 500, price: "75.00", requires_shipping: true }],
 };
 
-describe("mode de livraison", () => {
-  it("reconnaît une option Tassi", () => {
+describe("delivery method", () => {
+  it("recognizes a Tassi option", () => {
     expect(tassiOptionFromOrder(ORDER)).toBe("economy");
   });
 
-  it("ignore une commande livrée autrement", () => {
+  it("ignores an order delivered another way", () => {
     expect(tassiOptionFromOrder({ ...ORDER, shipping_lines: [{ code: "Standard", source: "shopify" }] })).toBeNull();
     expect(tassiOptionFromOrder({ ...ORDER, shipping_lines: [] })).toBeNull();
   });
 });
 
-describe("commande → expédition", () => {
-  it("construit l'expédition Tassi", () => {
+describe("order → shipment", () => {
+  it("builds the Tassi shipment", () => {
     expect(orderToShipmentParams(ORDER, 109)).toEqual({
       params: {
         pickup_point_id: 109,
@@ -58,7 +58,7 @@ describe("commande → expédition", () => {
           longitude: 2.4183,
         },
         package: {
-          description: "Commande #1001",
+          description: "Order #1001",
           weight: 0.5,
           currency: "EUR",
           order_reference: "#1001",
@@ -68,12 +68,12 @@ describe("commande → expédition", () => {
     });
   });
 
-  it("n'expédie pas les articles non physiques", () => {
+  it("does not ship non-physical items", () => {
     const order = {
       ...ORDER,
       line_items: [
         ...ORDER.line_items!,
-        { title: "Carte cadeau", quantity: 1, grams: 0, price: "20.00", requires_shipping: false },
+        { title: "Gift card", quantity: 1, grams: 0, price: "20.00", requires_shipping: false },
       ],
     };
 
@@ -82,15 +82,15 @@ describe("commande → expédition", () => {
     expect("params" in result && result.params.package.items).toHaveLength(1);
   });
 
-  it("signale un téléphone manquant", () => {
+  it("flags a missing phone number", () => {
     const order = { ...ORDER, phone: null, shipping_address: { ...ORDER.shipping_address!, phone: null } };
 
     expect(orderToShipmentParams(order, 109)).toEqual({
-      problems: ["Le numéro de téléphone du client est manquant : rendez-le obligatoire au checkout."],
+      problems: ["The customer phone number is missing: make it required at checkout."],
     });
   });
 
-  it("signale tous les problèmes d'un coup", () => {
+  it("flags all the problems at once", () => {
     const order = { ...ORDER, currency: "USD", email: null, line_items: [] };
 
     const result = orderToShipmentParams(order, 109);
@@ -98,7 +98,7 @@ describe("commande → expédition", () => {
     expect("problems" in result && result.problems).toHaveLength(3);
   });
 
-  it("fonctionne sans coordonnées GPS", () => {
+  it("works without GPS coordinates", () => {
     const order = { ...ORDER, shipping_address: { ...ORDER.shipping_address!, latitude: null, longitude: null } };
 
     const result = orderToShipmentParams(order, 109);
@@ -111,9 +111,9 @@ describe("HS codes", () => {
   const WITH_VARIANTS: ShopifyOrder = {
     ...ORDER,
     line_items: [
-      { variant_id: 11, title: "Café", quantity: 2, grams: 250, price: "8.00", requires_shipping: true },
+      { variant_id: 11, title: "Coffee", quantity: 2, grams: 250, price: "8.00", requires_shipping: true },
       { variant_id: 22, title: "Tasse", quantity: 1, grams: 300, price: "12.00", requires_shipping: true },
-      { variant_id: 33, title: "Carte cadeau", quantity: 1, grams: 0, price: "20.00", requires_shipping: false },
+      { variant_id: 33, title: "Gift card", quantity: 1, grams: 0, price: "20.00", requires_shipping: false },
     ],
   };
   const CODES = new Map([["11", "090111"]]);
@@ -122,7 +122,7 @@ describe("HS codes", () => {
     const mapped = orderToShipmentParams(WITH_VARIANTS, 109, CODES);
 
     expect("params" in mapped && mapped.params.package.items).toEqual([
-      { description: "Café", quantity: 2, unit_value: 8, hs_code: "090111" },
+      { description: "Coffee", quantity: 2, unit_value: 8, hs_code: "090111" },
       { description: "Tasse", quantity: 1, unit_value: 12 },
     ]);
   });

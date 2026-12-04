@@ -8,8 +8,9 @@ import {
   type SetupStep,
   type WalletView,
 } from "../application/home/get-home-dashboard.server";
-import { BUCKET_LABELS, type ShipmentSummary } from "../application/shipments/shipment-bucket";
+import { bucketLabel, type ShipmentSummary } from "../application/shipments/shipment-bucket";
 import { syncShopIntegrations } from "../application/shop-settings/sync-shop-integrations.server";
+import { localeFromRequest, t, type Locale } from "../i18n";
 import { authenticate } from "../shopify.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -18,43 +19,42 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   // First, so the setup checklist reflects the URLs it may just have registered.
   await syncShopIntegrations(admin, session.shop);
 
-  return { dashboard: await getHomeDashboard(session.shop) };
+  const locale = localeFromRequest(request);
+
+  return { locale, dashboard: await getHomeDashboard(session.shop, locale) };
 };
 
 export default function Index() {
-  const { dashboard } = useLoaderData<typeof loader>();
+  const { locale, dashboard } = useLoaderData<typeof loader>();
   const setupDone = dashboard.setup.every((step) => step.done);
 
   return (
-    <s-page heading="Tassi Livraison">
+    <s-page heading={t(locale, "home.title")}>
       {!dashboard.configured && (
-        <s-banner tone="info" heading="Bienvenue sur Tassi Livraison">
-          <s-paragraph>
-            Renseignez votre clé API Tassi et votre point de collecte pour proposer les tarifs Tassi à vos clients et
-            expédier automatiquement leurs commandes.
-          </s-paragraph>
+        <s-banner tone="info" heading={t(locale, "home.welcome.heading")}>
+          <s-paragraph>{t(locale, "home.welcome.body")}</s-paragraph>
           <s-button slot="secondary-actions" href="/app/settings">
-            Configurer Tassi
+            {t(locale, "home.welcome.cta")}
           </s-button>
         </s-banner>
       )}
 
-      {!setupDone && <SetupChecklist steps={dashboard.setup} />}
+      {!setupDone && <SetupChecklist locale={locale} steps={dashboard.setup} />}
 
-      <ShipmentsOverview shipments={dashboard.shipments} />
+      <ShipmentsOverview locale={locale} shipments={dashboard.shipments} />
 
-      {dashboard.configured && <WalletSection wallet={dashboard.wallet} />}
+      {dashboard.configured && <WalletSection locale={locale} wallet={dashboard.wallet} />}
 
-      {setupDone && <SetupChecklist steps={dashboard.setup} />}
+      {setupDone && <SetupChecklist locale={locale} steps={dashboard.setup} />}
     </s-page>
   );
 }
 
-function SetupChecklist({ steps }: { steps: SetupStep[] }) {
+function SetupChecklist({ locale, steps }: { locale: Locale; steps: SetupStep[] }) {
   const done = steps.filter((step) => step.done).length;
 
   return (
-    <s-section heading={`Mise en route · ${done}/${steps.length}`}>
+    <s-section heading={t(locale, "home.setup.heading", { done, total: steps.length })}>
       <s-stack gap="base">
         {steps.map((step) => (
           <s-stack key={step.label} direction="inline" gap="small" alignItems="center">
@@ -70,7 +70,7 @@ function SetupChecklist({ steps }: { steps: SetupStep[] }) {
         ))}
         {done < steps.length && (
           <s-box>
-            <s-button href="/app/settings">Ouvrir les réglages</s-button>
+            <s-button href="/app/settings">{t(locale, "home.setup.open_settings")}</s-button>
           </s-box>
         )}
       </s-stack>
@@ -85,9 +85,9 @@ const SHIPMENT_TILES: Array<{ bucket: keyof ShipmentSummary; tone: "critical" | 
   { bucket: "needsAttention", tone: "critical" },
 ];
 
-function ShipmentsOverview({ shipments }: { shipments: HomeDashboard["shipments"] }) {
+function ShipmentsOverview({ locale, shipments }: { locale: Locale; shipments: HomeDashboard["shipments"] }) {
   return (
-    <s-section heading="Expéditions">
+    <s-section heading={t(locale, "home.shipments.heading")}>
       <s-stack gap="base">
         <s-grid gridTemplateColumns="repeat(auto-fit, minmax(140px, 1fr))" gap="base">
           {SHIPMENT_TILES.map(({ bucket, tone }) => (
@@ -99,7 +99,7 @@ function ShipmentsOverview({ shipments }: { shipments: HomeDashboard["shipments"
               borderRadius="base"
             >
               <s-stack gap="small-200">
-                <s-text color="subdued">{BUCKET_LABELS[bucket]}</s-text>
+                <s-text color="subdued">{bucketLabel(bucket, locale)}</s-text>
                 <s-heading>
                   <s-text tone={shipments[bucket] > 0 ? tone : "neutral"}>{shipments[bucket]}</s-text>
                 </s-heading>
@@ -107,36 +107,37 @@ function ShipmentsOverview({ shipments }: { shipments: HomeDashboard["shipments"
             </s-clickable>
           ))}
         </s-grid>
-        <s-link href="/app/shipments">Voir toutes les expéditions</s-link>
+        <s-link href="/app/shipments">{t(locale, "home.shipments.view_all")}</s-link>
       </s-stack>
     </s-section>
   );
 }
 
-function WalletSection({ wallet }: { wallet: WalletView | null }) {
+function WalletSection({ locale, wallet }: { locale: Locale; wallet: WalletView | null }) {
   if (!wallet) {
     return (
-      <s-section heading="Wallet Tassi">
-        <s-text color="subdued">Solde indisponible pour le moment : Tassi n&apos;a pas répondu.</s-text>
+      <s-section heading={t(locale, "home.wallet.heading")}>
+        <s-text color="subdued">{t(locale, "home.wallet.unavailable")}</s-text>
       </s-section>
     );
   }
 
   return (
-    <s-section heading="Wallet Tassi">
+    <s-section heading={t(locale, "home.wallet.heading")}>
       <s-stack gap="small-200">
-        <s-heading>{formatMoney(wallet.available, wallet.currency)} disponibles</s-heading>
+        <s-heading>
+          {t(locale, "home.wallet.available", { amount: formatMoney(locale, wallet.available, wallet.currency) })}
+        </s-heading>
         <s-text color="subdued">
-          {formatMoney(wallet.held, wallet.currency)} bloqués pour des expéditions en cours. Rechargez votre wallet
-          depuis votre tableau de bord Tassi.
+          {t(locale, "home.wallet.held", { amount: formatMoney(locale, wallet.held, wallet.currency) })}
         </s-text>
       </s-stack>
     </s-section>
   );
 }
 
-function formatMoney(amount: string, currency: string): string {
-  return new Intl.NumberFormat("fr-FR", { style: "currency", currency }).format(Number(amount));
+function formatMoney(locale: Locale, amount: string, currency: string): string {
+  return new Intl.NumberFormat(locale, { style: "currency", currency }).format(Number(amount));
 }
 
 export const headers: HeadersFunction = (headersArgs) => boundary.headers(headersArgs);
