@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import en from "./en.json";
 import fr from "./fr.json";
-import { localeFromRequest, resolveLocale, t } from "./index";
+import { localeFromRequest, resolveLocale, t, localizedHref } from "./index";
 
 describe("resolveLocale", () => {
   it.each([
@@ -49,5 +49,17 @@ describe("t", () => {
     for (const [key, text] of Object.entries(en)) {
       expect(placeholders((fr as Record<string, string>)[key]), key).toEqual(placeholders(text));
     }
+  });
+});
+
+describe("localizedHref", () => {
+  it("adds the locale to an internal link", () => {
+    expect(localizedHref("/app/settings", "fr")).toBe("/app/settings?locale=fr");
+  });
+
+  it("keeps the existing query string", () => {
+    expect(localizedHref("/app/shipments?filter=needsAttention", "fr")).toBe(
+      "/app/shipments?filter=needsAttention&locale=fr",
+    );
   });
 });

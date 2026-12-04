@@ -9,7 +9,7 @@ import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
 import { getShippingLabel, type ShippingLabelResult } from "../application/shipments/get-shipping-label.server";
-import { localeFromRequest, t, type Locale } from "../i18n";
+import { localizedHref, localeFromRequest, t, type Locale } from "../i18n";
 import { authenticate } from "../shopify.server";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
@@ -33,7 +33,7 @@ export default function ShippingLabelPage() {
       <s-section>
         <s-stack gap="base">
           <LabelContent locale={locale} label={label} />
-          <s-link href="/app/shipments">{t(locale, "label.back")}</s-link>
+          <s-link href={localizedHref("/app/shipments", locale)}>{t(locale, "label.back")}</s-link>
         </s-stack>
       </s-section>
     </s-page>

@@ -25,6 +25,18 @@ export function localeFromRequest(request: Request): Locale {
   return resolveLocale(new URL(request.url).searchParams.get("locale"));
 }
 
+/**
+ * Internal link that keeps the merchant's language. Shopify only adds `locale` to the first
+ * app URL, so every link inside the app has to carry it forward.
+ */
+export function localizedHref(path: string, locale: Locale): string {
+  const [pathname, query = ""] = path.split("?");
+  const params = new URLSearchParams(query);
+  params.set("locale", locale);
+
+  return `${pathname}?${params.toString()}`;
+}
+
 export function hasMessage(key: string): key is MessageKey {
   return key in en;
 }

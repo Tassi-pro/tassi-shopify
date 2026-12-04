@@ -10,7 +10,7 @@ import {
 } from "../application/home/get-home-dashboard.server";
 import { bucketLabel, type ShipmentSummary } from "../application/shipments/shipment-bucket";
 import { syncShopIntegrations } from "../application/shop-settings/sync-shop-integrations.server";
-import { localeFromRequest, t, type Locale } from "../i18n";
+import { localizedHref, localeFromRequest, t, type Locale } from "../i18n";
 import { authenticate } from "../shopify.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -33,7 +33,7 @@ export default function Index() {
       {!dashboard.configured && (
         <s-banner tone="info" heading={t(locale, "home.welcome.heading")}>
           <s-paragraph>{t(locale, "home.welcome.body")}</s-paragraph>
-          <s-button slot="secondary-actions" href="/app/settings">
+          <s-button slot="secondary-actions" href={localizedHref("/app/settings", locale)}>
             {t(locale, "home.welcome.cta")}
           </s-button>
         </s-banner>
@@ -70,7 +70,7 @@ function SetupChecklist({ locale, steps }: { locale: Locale; steps: SetupStep[] 
         ))}
         {done < steps.length && (
           <s-box>
-            <s-button href="/app/settings">{t(locale, "home.setup.open_settings")}</s-button>
+            <s-button href={localizedHref("/app/settings", locale)}>{t(locale, "home.setup.open_settings")}</s-button>
           </s-box>
         )}
       </s-stack>
@@ -93,7 +93,7 @@ function ShipmentsOverview({ locale, shipments }: { locale: Locale; shipments: H
           {SHIPMENT_TILES.map(({ bucket, tone }) => (
             <s-clickable
               key={bucket}
-              href={`/app/shipments?filter=${bucket}`}
+              href={localizedHref(`/app/shipments?filter=${bucket}`, locale)}
               padding="base"
               border="base"
               borderRadius="base"
@@ -107,7 +107,7 @@ function ShipmentsOverview({ locale, shipments }: { locale: Locale; shipments: H
             </s-clickable>
           ))}
         </s-grid>
-        <s-link href="/app/shipments">{t(locale, "home.shipments.view_all")}</s-link>
+        <s-link href={localizedHref("/app/shipments", locale)}>{t(locale, "home.shipments.view_all")}</s-link>
       </s-stack>
     </s-section>
   );

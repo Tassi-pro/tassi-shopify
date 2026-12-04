@@ -10,7 +10,7 @@ import {
   type ShipmentView,
 } from "../application/shipments/list-shipments.server";
 import { bucketLabel, parseShipmentBucket, SHIPMENT_BUCKETS } from "../application/shipments/shipment-bucket";
-import { localeFromRequest, t, type Locale } from "../i18n";
+import { localizedHref, localeFromRequest, t, type Locale } from "../i18n";
 import { authenticate } from "../shopify.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
@@ -41,7 +41,7 @@ export default function Shipments() {
       {toHandle > 0 && list.filter !== "needsAttention" && (
         <s-banner tone="critical" heading={t(locale, "shipments.attention.heading", { count: toHandle })}>
           <s-paragraph>{t(locale, "shipments.attention.body")}</s-paragraph>
-          <s-button slot="secondary-actions" href="/app/shipments?filter=needsAttention">
+          <s-button slot="secondary-actions" href={localizedHref("/app/shipments?filter=needsAttention", locale)}>
             {t(locale, "shipments.attention.cta")}
           </s-button>
         </s-banner>
@@ -72,11 +72,15 @@ export default function Shipments() {
 function Filters({ locale, list }: { locale: Locale; list: ShipmentList }) {
   return (
     <s-stack direction="inline" gap="small">
-      <FilterButton href="/app/shipments" active={list.filter === null}>
+      <FilterButton href={localizedHref("/app/shipments", locale)} active={list.filter === null}>
         {t(locale, "shipments.filter.all", { count: list.total })}
       </FilterButton>
       {SHIPMENT_BUCKETS.filter((bucket) => list.counts[bucket] > 0 || list.filter === bucket).map((bucket) => (
-        <FilterButton key={bucket} href={`/app/shipments?filter=${bucket}`} active={list.filter === bucket}>
+        <FilterButton
+          key={bucket}
+          href={localizedHref(`/app/shipments?filter=${bucket}`, locale)}
+          active={list.filter === bucket}
+        >
           {bucketLabel(bucket, locale)} ({list.counts[bucket]})
         </FilterButton>
       ))}
@@ -162,7 +166,11 @@ function TrackingCell({ number, url }: { number: string | null; url: string | nu
 
 function LabelCell({ locale, shipmentId, label }: { locale: Locale; shipmentId: number; label: LabelAvailability }) {
   if (label === "printable")
-    return <s-link href={`/app/shipments/${shipmentId}/label`}>{t(locale, "shipments.label.print")}</s-link>;
+    return (
+      <s-link href={localizedHref(`/app/shipments/${shipmentId}/label`, locale)}>
+        {t(locale, "shipments.label.print")}
+      </s-link>
+    );
   if (label === "waiting") return <s-text color="subdued">{t(locale, "shipments.label.waiting")}</s-text>;
 
   return "—";
