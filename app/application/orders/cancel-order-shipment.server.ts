@@ -19,10 +19,10 @@ import { idempotencyKeyForOrder } from "../../infrastructure/tassi/idempotency";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
 import { SHOPIFY_WEBHOOK_TUNING } from "./webhook-tuning";
 
-const CANCEL_REASON = "Commande annulée dans Shopify";
+const CANCEL_REASON = "Order cancelled in Shopify";
 
 const ALREADY_GONE_MESSAGE =
-  "La commande a été annulée dans Shopify, mais le colis est déjà parti : l'expédition Tassi n'a pas été annulée.";
+  "The order was cancelled in Shopify, but the parcel has already left: the Tassi shipment was not cancelled.";
 
 /**
  * - nothing_to_cancel: no Tassi shipment, it failed, or it is already cancelled.
@@ -48,7 +48,7 @@ export async function cancelOrderShipment(shop: string, order: ShopifyOrder): Pr
   }
   if (shipment.tassiStatus && isShipped(shipment.tassiStatus)) {
     await recordShipmentError(shipment.id, ALREADY_GONE_MESSAGE);
-    logger.warn(`${shop} : ${order.name} annulée, mais le colis est déjà parti (${shipment.tassiStatus})`);
+    logger.warn(`${shop}: ${order.name} cancelled, but the parcel has already left (${shipment.tassiStatus})`);
     return "already_gone";
   }
 
@@ -56,18 +56,18 @@ export async function cancelOrderShipment(shop: string, order: ShopifyOrder): Pr
     await cancelOnTassi(shop, shipment, shipment.tassiShipmentId);
   } catch (error) {
     if (isTemporaryTassiFailure(error)) {
-      logger.warn(`${shop} : ${order.name} : échec passager de l'annulation, Shopify renverra l'événement :`, error);
+      logger.warn(`${shop}: ${order.name}: temporary cancellation failure, Shopify will resend the event:`, error);
       return "retry_later";
     }
 
-    const message = `Tassi a refusé l'annulation : ${errorMessage(error)}`;
+    const message = `Tassi refused the cancellation: ${errorMessage(error)}`;
     await recordShipmentError(shipment.id, message);
-    logger.warn(`${shop} : ${order.name} : ${message}`);
+    logger.warn(`${shop}: ${order.name}: ${message}`);
     return "rejected";
   }
 
   await recordShipmentCancelled(shipment.id);
-  logger.info(`${shop} : ${order.name} → expédition Tassi ${shipment.tassiShipmentId} annulée, fonds libérés`);
+  logger.info(`${shop}: ${order.name} → Tassi shipment ${shipment.tassiShipmentId} cancelled, funds released`);
 
   return "cancelled";
 }

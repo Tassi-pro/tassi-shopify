@@ -49,7 +49,7 @@ describe("cancelOrderShipment", () => {
 
     expect(await cancelOrderShipment(SHOP, ORDER)).toBe("cancelled");
     expect(cancelShipment).toHaveBeenCalledWith(346, {
-      reason: "Commande annulée dans Shopify",
+      reason: "Order cancelled in Shopify",
       idempotencyKey: "order-1042-cancel",
     });
     expect(repository.recordShipmentCancelled).toHaveBeenCalledWith(7);
@@ -68,7 +68,7 @@ describe("cancelOrderShipment", () => {
 
     expect(await cancelOrderShipment(SHOP, ORDER)).toBe("already_gone");
     expect(cancelShipment).not.toHaveBeenCalled();
-    expect(repository.recordShipmentError).toHaveBeenCalledWith(7, expect.stringContaining("déjà parti"));
+    expect(repository.recordShipmentError).toHaveBeenCalledWith(7, expect.stringContaining("already left"));
   });
 
   it("asks Shopify to retry on a transient failure", async () => {
@@ -82,9 +82,11 @@ describe("cancelOrderShipment", () => {
 
   it("records Tassi's refusal for the merchant", async () => {
     repository.findShipment.mockResolvedValue(shipment());
-    cancelShipment.mockRejectedValueOnce(TassiApiError.fromResponse(422, JSON.stringify({ message: "Colis enlevé" })));
+    cancelShipment.mockRejectedValueOnce(
+      TassiApiError.fromResponse(422, JSON.stringify({ message: "Parcel picked up" })),
+    );
 
     expect(await cancelOrderShipment(SHOP, ORDER)).toBe("rejected");
-    expect(repository.recordShipmentError).toHaveBeenCalledWith(7, "Tassi a refusé l'annulation : Colis enlevé");
+    expect(repository.recordShipmentError).toHaveBeenCalledWith(7, "Tassi refused the cancellation: Parcel picked up");
   });
 });

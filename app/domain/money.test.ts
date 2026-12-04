@@ -2,26 +2,26 @@ import { describe, expect, it } from "vitest";
 
 import { fromCents, normalizeAmount, parseAmountInput, toCents } from "./money";
 
-describe("montants", () => {
-  it("convertit en centimes", () => {
+describe("amounts", () => {
+  it("converts to cents", () => {
     expect(toCents("11.35")).toBe(1135);
     expect(toCents("74.5")).toBe(7450);
     expect(toCents("0.05")).toBe(5);
     expect(toCents("-2.5")).toBe(-250);
   });
 
-  it("refuse plus de deux décimales", () => {
+  it("rejects more than two decimals", () => {
     expect(() => toCents("1.005")).toThrow();
     expect(() => toCents("abc")).toThrow();
   });
 
-  it("reconvertit en chaîne", () => {
+  it("converts back to a string", () => {
     expect(fromCents(1135)).toBe("11.35");
     expect(fromCents(5)).toBe("0.05");
     expect(fromCents(100000)).toBe("1000.00");
   });
 
-  it("normalise les montants du wallet", () => {
+  it("normalizes wallet amounts", () => {
     expect(normalizeAmount(988.65)).toBe("988.65");
     expect(normalizeAmount(1000)).toBe("1000.00");
     expect(normalizeAmount(0.1 + 0.2)).toBe("0.30");

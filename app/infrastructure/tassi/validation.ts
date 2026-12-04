@@ -7,21 +7,21 @@ import { TassiError, TassiValidationError } from "./errors";
 import type { CreateShipmentParams, RatesParams, ShipmentCustomer, ShipmentItem } from "./types";
 
 const ACCEPTED_CURRENCY = "EUR";
-const WEIGHT_PROBLEM = "Le poids du colis doit être supérieur à 0 kg.";
-const PICKUP_POINT_PROBLEM = "Le point de collecte est obligatoire.";
+const WEIGHT_PROBLEM = "The parcel weight must be greater than 0 kg.";
+const PICKUP_POINT_PROBLEM = "The pickup point is required.";
 
 const REQUIRED_CUSTOMER_FIELDS: Array<[keyof ShipmentCustomer, string]> = [
-  ["firstname", "le prénom"],
-  ["lastname", "le nom"],
-  ["email", "l'e-mail"],
-  ["phone_number", "le téléphone"],
-  ["address", "l'adresse"],
+  ["firstname", "first name"],
+  ["lastname", "last name"],
+  ["email", "email"],
+  ["phone_number", "phone number"],
+  ["address", "address"],
 ];
 
 export function validateRatesParams(params: RatesParams): void {
   const problems: string[] = [];
   if (!params.pickup_point_id) problems.push(PICKUP_POINT_PROBLEM);
-  if (!params.destination?.country_code) problems.push("Le pays de destination est obligatoire.");
+  if (!params.destination?.country_code) problems.push("The destination country is required.");
   if (!(params.package?.weight > 0)) problems.push(WEIGHT_PROBLEM);
 
   throwIfAny(problems);
@@ -32,7 +32,7 @@ export function validateShipmentParams(params: CreateShipmentParams, internation
 }
 
 export function assertPositiveId(id: number): number {
-  if (!Number.isInteger(id) || id <= 0) throw new TassiError("Un identifiant doit être un entier positif.");
+  if (!Number.isInteger(id) || id <= 0) throw new TassiError("An ID must be a positive integer.");
 
   return id;
 }
@@ -46,27 +46,27 @@ function customerProblems(params: CreateShipmentParams): string[] {
   if (params.customer_id !== undefined) return [];
 
   const customer = params.customer;
-  if (!customer) return ["Le destinataire est obligatoire."];
+  if (!customer) return ["The recipient is required."];
 
   return REQUIRED_CUSTOMER_FIELDS.filter(([field]) => isBlank(customer[field])).map(([field, label]) => {
-    const suffix = field === "address" ? ", même avec des coordonnées GPS" : "";
+    const suffix = field === "address" ? ", even with GPS coordinates" : "";
 
-    return `Destinataire : ${label} est obligatoire${suffix}.`;
+    return `Recipient: ${label} is required${suffix}.`;
   });
 }
 
 function packageProblems(params: CreateShipmentParams, international: boolean): string[] {
   const parcel = params.package;
-  if (!parcel) return ["Le colis est obligatoire."];
+  if (!parcel) return ["The parcel is required."];
 
   const problems: string[] = [];
   if (!(parcel.weight > 0)) problems.push(WEIGHT_PROBLEM);
   if (parcel.currency !== undefined && parcel.currency.toUpperCase() !== ACCEPTED_CURRENCY) {
-    problems.push("Seul l'euro (EUR) est accepté.");
+    problems.push("Only the euro (EUR) is accepted.");
   }
 
   if (!Array.isArray(parcel.items) || parcel.items.length === 0) {
-    problems.push("Le colis doit contenir au moins un article.");
+    problems.push("The parcel must contain at least one item.");
   } else {
     parcel.items.forEach((item, index) => problems.push(...itemProblems(item, index + 1, international)));
   }
@@ -76,16 +76,16 @@ function packageProblems(params: CreateShipmentParams, international: boolean): 
 
 function itemProblems(item: ShipmentItem, position: number, international: boolean): string[] {
   const problems: string[] = [];
-  if (isBlank(item.description)) problems.push(`Article ${position} : la description est obligatoire.`);
+  if (isBlank(item.description)) problems.push(`Item ${position}: the description is required.`);
   if (!Number.isInteger(item.quantity) || item.quantity < 1) {
-    problems.push(`Article ${position} : la quantité doit être un entier d'au moins 1.`);
+    problems.push(`Item ${position}: the quantity must be an integer of at least 1.`);
   }
   if (typeof item.unit_value !== "number" || item.unit_value < 0) {
-    problems.push(`Article ${position} : la valeur unitaire est obligatoire.`);
+    problems.push(`Item ${position}: the unit value is required.`);
   }
   // Customs need the HS code of every item crossing a border.
   if (international && isBlank(item.hs_code)) {
-    problems.push(`Article ${position} : le code SH est obligatoire pour un envoi international.`);
+    problems.push(`Item ${position}: the HS code is required for an international shipment.`);
   }
 
   return problems;

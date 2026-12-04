@@ -18,7 +18,7 @@ export class ShopifyUserError extends Error {
     operation: string,
     readonly userErrors: UserError[],
   ) {
-    super(`${operation} refusé par Shopify : ${joinMessages(userErrors)}`);
+    super(`${operation} refused by Shopify: ${joinMessages(userErrors)}`);
     this.name = "ShopifyUserError";
   }
 }
@@ -30,7 +30,7 @@ export async function shopifyGraphql<T>(
   query: string,
   variables: Record<string, unknown> = {},
 ): Promise<T> {
-  const operation = OPERATION_NAME_PATTERN.exec(query)?.[1] ?? "requête";
+  const operation = OPERATION_NAME_PATTERN.exec(query)?.[1] ?? "request";
 
   let response: Response;
   try {
@@ -40,7 +40,7 @@ export async function shopifyGraphql<T>(
   }
 
   const json = (await response.json()) as { data?: T; errors?: unknown };
-  if (json.errors || !json.data) throw new Error(`${operation} : erreur GraphQL ${JSON.stringify(json.errors)}`);
+  if (json.errors || !json.data) throw new Error(`${operation}: GraphQL error ${JSON.stringify(json.errors)}`);
 
   return json.data;
 }
@@ -57,11 +57,11 @@ export function joinMessages(errors: Array<{ message: string }>): string {
 async function describeFailure(operation: string, error: unknown): Promise<Error> {
   if (error instanceof Response) {
     const body = await error.text().catch(() => "");
-    return new Error(`${operation} : Shopify a répondu ${error.status} ${body}`);
+    return new Error(`${operation}: Shopify responded ${error.status} ${body}`);
   }
 
   const detail = (error as { body?: unknown } | null)?.body;
   const message = error instanceof Error ? error.message : String(error);
 
-  return new Error(`${operation} : ${message}${detail ? ` ${JSON.stringify(detail)}` : ""}`, { cause: error });
+  return new Error(`${operation}: ${message}${detail ? ` ${JSON.stringify(detail)}` : ""}`, { cause: error });
 }

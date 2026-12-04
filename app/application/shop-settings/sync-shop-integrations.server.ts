@@ -21,6 +21,6 @@ export async function syncShopIntegrations(admin: ShopifyAdmin, shop: string): P
     await ensureCarrierService(admin, shop);
     await ensureTassiWebhook(shop);
   } catch (error) {
-    logger.warn(`mise à jour des adresses impossible pour ${shop} :`, error);
+    logger.warn(`could not update the URLs for ${shop}:`, error);
   }
 }

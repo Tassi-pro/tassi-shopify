@@ -12,7 +12,7 @@ const logger = createLogger("app/uninstalled");
  */
 export const action = async ({ request }: ActionFunctionArgs) => {
   const { shop } = await authenticate.webhook(request);
-  logger.info(`${shop} : app désinstallée`);
+  logger.info(`${shop}: app uninstalled`);
 
   await uninstallApp(shop);
 

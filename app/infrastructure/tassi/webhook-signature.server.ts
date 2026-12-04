@@ -45,7 +45,7 @@ export function verifyTassiSignature(
   options: VerifyOptions = {},
 ): void {
   const candidateSecrets = (Array.isArray(secrets) ? secrets : [secrets]).filter((secret) => secret !== "");
-  if (candidateSecrets.length === 0) throw new Error("Aucun secret de webhook fourni.");
+  if (candidateSecrets.length === 0) throw new Error("No webhook secret provided.");
 
   const { timestamp, signatures } = parseSignatureHeader(header);
   assertFreshTimestamp(timestamp, options);
@@ -55,7 +55,7 @@ export function verifyTassiSignature(
   );
   if (!matches) {
     throw new TassiSignatureError(
-      "Signature invalide : mauvais secret, ou corps modifié avant la vérification (il faut le corps brut).",
+      "Invalid signature: wrong secret, or body modified before verification (the raw body is required).",
     );
   }
 }
@@ -73,10 +73,10 @@ export function constructTassiEvent(
   try {
     event = JSON.parse(payload);
   } catch (error) {
-    throw new TassiSignatureError("Corps du webhook illisible.", { cause: error });
+    throw new TassiSignatureError("Unreadable webhook body.", { cause: error });
   }
   if (!event || typeof event !== "object" || !("id" in event) || !("type" in event)) {
-    throw new TassiSignatureError("Le corps du webhook n'est pas un événement Tassi.");
+    throw new TassiSignatureError("The webhook body is not a Tassi event.");
   }
 
   return event as TassiEvent;
@@ -97,7 +97,7 @@ function parseSignatureHeader(header: string | null | undefined): ParsedSignatur
   }
 
   if (timestamp === null || signatures.length === 0) {
-    throw new TassiSignatureError("En-tête Tassi-Signature absent ou mal formé.");
+    throw new TassiSignatureError("Tassi-Signature header missing or malformed.");
   }
 
   return { timestamp, signatures };
@@ -107,9 +107,7 @@ function parseSignatureHeader(header: string | null | undefined): ParsedSignatur
 function assertFreshTimestamp(timestamp: number, options: VerifyOptions): void {
   const now = options.now ?? Math.floor(Date.now() / 1000);
   if (Math.abs(now - timestamp) > (options.toleranceSeconds ?? DEFAULT_TOLERANCE_SECONDS)) {
-    throw new TassiSignatureError(
-      "Horodatage hors tolérance : webhook trop ancien, rejoué, ou horloge du serveur décalée.",
-    );
+    throw new TassiSignatureError("Timestamp out of tolerance: webhook too old, replayed, or server clock skewed.");
   }
 }
 

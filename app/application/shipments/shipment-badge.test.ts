@@ -1,35 +1,43 @@
+import fr from "../../i18n/fr.json";
 import { describe, expect, it } from "vitest";
 
 import { shipmentBadge } from "./shipment-badge";
 
 describe("shipmentBadge", () => {
+  it("translates the labels to French", () => {
+    expect(shipmentBadge({ status: "failed", tassiStatus: null }, "fr").label).toBe(fr["badge.failed"]);
+    expect(shipmentBadge({ status: "confirmed", tassiStatus: "delivered" }, "fr").label).toBe(
+      fr["package_status.delivered"],
+    );
+  });
+
   it("flags a creation failure", () => {
     expect(shipmentBadge({ status: "failed", tassiStatus: null })).toEqual({
-      label: "Échec de création",
+      label: "Creation failed",
       tone: "critical",
     });
   });
 
-  it("shows « Annulée » once the order was cancelled", () => {
+  it("shows Cancelled once the order was cancelled", () => {
     expect(shipmentBadge({ status: "cancelled", tassiStatus: "in_transit" })).toEqual({
-      label: "Annulée",
+      label: "Cancelled",
       tone: "neutral",
     });
   });
 
-  it("shows « Confirmée » until Tassi sends something", () => {
-    expect(shipmentBadge({ status: "confirmed", tassiStatus: null })).toEqual({ label: "Confirmée", tone: "info" });
+  it("shows Confirmed until Tassi sends something", () => {
+    expect(shipmentBadge({ status: "confirmed", tassiStatus: null })).toEqual({ label: "Confirmed", tone: "info" });
   });
 
   it("colors by Tassi status", () => {
     expect(shipmentBadge({ status: "confirmed", tassiStatus: "delivered" })).toEqual({
-      label: "Livrée",
+      label: "Delivered",
       tone: "success",
     });
     expect(shipmentBadge({ status: "confirmed", tassiStatus: "route_rejected" }).tone).toBe("critical");
     expect(shipmentBadge({ status: "confirmed", tassiStatus: "delivery_attempted" }).tone).toBe("warning");
     expect(shipmentBadge({ status: "confirmed", tassiStatus: "in_transit" })).toEqual({
-      label: "En transit",
+      label: "In transit",
       tone: "neutral",
     });
   });

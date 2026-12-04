@@ -17,8 +17,8 @@ describe("package status", () => {
     expect(isAcceptedByCarrier("route_rejected")).toBe(false);
   });
 
-  it("keeps an unknown status as its label", () => {
-    expect(packageStatusLabel("in_transit")).toBe("En transit");
+  it("labels a known status and keeps an unknown one as is", () => {
+    expect(packageStatusLabel("in_transit")).toBe("In transit");
     expect(packageStatusLabel("new_status")).toBe("new_status");
   });
 

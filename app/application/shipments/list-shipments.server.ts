@@ -3,6 +3,7 @@
  * optionally narrowed to one bucket ("in transit", "needs attention"…).
  */
 import { isAcceptedByCarrier } from "../../domain/package-status";
+import { DEFAULT_LOCALE, hasMessage, t, type Locale } from "../../i18n";
 import { trackingUrl } from "../../domain/tracking-url";
 import { trackingUrlTemplate } from "../../infrastructure/config/env.server";
 import {
@@ -17,12 +18,6 @@ import { SHIPMENT_BUCKETS, shipmentBucket, type ShipmentBucket } from "./shipmen
 
 /** Most recent shipments looked at; filtering happens on them. */
 const PAGE_SIZE = 250;
-
-const OPTION_LABELS: Record<string, string> = {
-  express: "Express",
-  standard: "Standard",
-  economy: "Économique",
-};
 
 /**
  * - printable: a carrier accepted the shipment, Tassi has generated the label.
@@ -57,27 +52,37 @@ export interface ShipmentList {
 }
 
 /** Only this shop's shipments, most recent first. */
-export async function listShipments(shop: string, filter: ShipmentBucket | null): Promise<ShipmentList> {
+export async function listShipments(
+  shop: string,
+  filter: ShipmentBucket | null,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<ShipmentList> {
   const [rows, statusCounts] = await Promise.all([listRecentShipments(shop, PAGE_SIZE), countShipmentsByStatus(shop)]);
 
   const counts = Object.fromEntries(SHIPMENT_BUCKETS.map((bucket) => [bucket, 0])) as Record<ShipmentBucket, number>;
   for (const { count, ...shipment } of statusCounts) counts[shipmentBucket(shipment)] += count;
 
   return {
-    shipments: rows.filter((row) => !filter || shipmentBucket(row) === filter).map(toView),
+    shipments: rows.filter((row) => !filter || shipmentBucket(row) === filter).map((row) => toView(row, locale)),
     filter,
     counts,
     total: statusCounts.reduce((sum, { count }) => sum + count, 0),
   };
 }
 
-function toView(shipment: ShipmentRow): ShipmentView {
+function optionLabel(optionType: string, locale: Locale): string {
+  const key = `option.${optionType}`;
+
+  return hasMessage(key) ? t(locale, key) : optionType;
+}
+
+function toView(shipment: ShipmentRow, locale: Locale): ShipmentView {
   return {
     id: shipment.id,
     shopifyOrderId: shipment.shopifyOrderId,
     orderName: shipment.orderName,
-    option: OPTION_LABELS[shipment.optionType] ?? shipment.optionType,
-    badge: shipmentBadge(shipment),
+    option: optionLabel(shipment.optionType, locale),
+    badge: shipmentBadge(shipment, locale),
     trackingNumber: shipment.trackingNumber,
     trackingUrl: shipment.trackingNumber ? (trackingUrl(shipment.trackingNumber, trackingUrlTemplate()) ?? null) : null,
     error: shipment.error,

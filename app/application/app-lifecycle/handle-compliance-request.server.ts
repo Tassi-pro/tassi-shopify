@@ -25,23 +25,23 @@ export async function handleComplianceRequest({ shop, topic, payload }: Complian
   switch (topic) {
     case "CUSTOMERS_DATA_REQUEST":
       // Nothing to send: the app stores no personal data about the customer.
-      logger.info(`${shop} : demande de données client, aucune donnée personnelle stockée`);
+      logger.info(`${shop}: customer data request, no personal data stored`);
       return;
 
     case "CUSTOMERS_REDACT": {
       const orderIds = ((payload as RedactCustomerPayload).orders_to_redact ?? []).map(String);
       const count = await deleteShipmentsForOrders(shop, orderIds);
-      logger.info(`${shop} : effacement client, ${count} expédition(s) supprimée(s)`);
+      logger.info(`${shop}: customer erasure, ${count} shipment(s) deleted`);
       return;
     }
 
     case "SHOP_REDACT":
       // 48 h after uninstall: everything about the shop is erased.
       await eraseShopData(shop);
-      logger.info(`${shop} : boutique effacée`);
+      logger.info(`${shop}: shop erased`);
       return;
 
     default:
-      logger.warn(`${shop} : sujet inattendu ${topic}`);
+      logger.warn(`${shop}: unexpected topic ${topic}`);
   }
 }

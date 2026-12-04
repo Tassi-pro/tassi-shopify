@@ -42,12 +42,12 @@ export async function handleTassiEvent({ shop, payload, signatureHeader }: Tassi
     event = constructTassiEvent(payload, signatureHeader, tassiWebhook.secret);
   } catch (error) {
     if (!(error instanceof TassiSignatureError)) throw error;
-    logger.warn(`${shop} : signature refusée : ${error.message}`);
+    logger.warn(`${shop}: signature rejected: ${error.message}`);
     return "invalid_signature";
   }
 
   if (event.type === "ping") {
-    logger.info(`${shop} : ping reçu (événement ${event.id})`);
+    logger.info(`${shop}: ping received (event ${event.id})`);
     return "handled";
   }
   if (await isEventHandled(shop, event.id)) return "handled";
@@ -64,22 +64,19 @@ export async function handleTassiEvent({ shop, payload, signatureHeader }: Tassi
 async function applyPackageUpdate(shop: string, update: PackageUpdate): Promise<boolean> {
   const shipment = await findShipmentByTassiId(shop, update.tassiShipmentId);
   if (!shipment) {
-    logger.info(`${shop} : colis ${update.tassiShipmentId} inconnu de l'app, ignoré`);
+    logger.info(`${shop}: parcel ${update.tassiShipmentId} unknown to the app, ignored`);
     return true;
   }
   if (!isNewerStatus(update.happenedAt, shipment.tassiStatusAt)) return true;
 
   const updated = await recordTassiStatus(shipment.id, update);
-  logger.info(`${shop} : ${shipment.orderName} → ${update.status}`);
+  logger.info(`${shop}: ${shipment.orderName} → ${update.status}`);
 
   try {
     await syncShopifyFulfillment(shop, updated, update.status, update.happenedAt);
     return true;
   } catch (error) {
-    logger.warn(
-      `${shop} : ${shipment.orderName} : échec de la mise à jour Shopify, Tassi renverra l'événement :`,
-      error,
-    );
+    logger.warn(`${shop}: ${shipment.orderName}: Shopify update failed, Tassi will resend the event:`, error);
     return false;
   }
 }

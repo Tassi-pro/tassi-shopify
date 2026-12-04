@@ -9,67 +9,64 @@ import { useLoaderData } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
 import { getShippingLabel, type ShippingLabelResult } from "../application/shipments/get-shipping-label.server";
+import { localizedHref, localeFromRequest, t, type Locale } from "../i18n";
 import { authenticate } from "../shopify.server";
 
 export const loader = async ({ request, params }: LoaderFunctionArgs) => {
   const { session } = await authenticate.admin(request);
 
-  const label = await getShippingLabel(session.shop, Number(params.id));
-  if (label.status === "not_found") throw new Response("Expédition introuvable", { status: 404 });
+  const locale = localeFromRequest(request);
 
-  return { label };
+  const label = await getShippingLabel(session.shop, Number(params.id), locale);
+  if (label.status === "not_found") throw new Response(t(locale, "label.not_found"), { status: 404 });
+
+  return { locale, label };
 };
 
 export default function ShippingLabelPage() {
-  const { label } = useLoaderData<typeof loader>();
-  const heading = "orderName" in label ? `Étiquette de la commande ${label.orderName}` : "Étiquette";
+  const { locale, label } = useLoaderData<typeof loader>();
+  const heading =
+    "orderName" in label ? t(locale, "label.title_order", { order: label.orderName }) : t(locale, "label.title");
 
   return (
     <s-page heading={heading}>
       <s-section>
         <s-stack gap="base">
-          <LabelContent label={label} />
-          <s-link href="/app/shipments">Retour aux expéditions</s-link>
+          <LabelContent locale={locale} label={label} />
+          <s-link href={localizedHref("/app/shipments", locale)}>{t(locale, "label.back")}</s-link>
         </s-stack>
       </s-section>
     </s-page>
   );
 }
 
-function LabelContent({ label }: { label: ShippingLabelResult }) {
+function LabelContent({ locale, label }: { locale: Locale; label: ShippingLabelResult }) {
   switch (label.status) {
     case "ready":
       return (
         <s-stack gap="base">
-          <s-paragraph>
-            Imprimez l&apos;étiquette et collez-la sur le colis avant le passage du transporteur.
-          </s-paragraph>
+          <s-paragraph>{t(locale, "label.ready.body")}</s-paragraph>
           <s-button variant="primary" href={label.downloadUrl} target="_blank">
-            Ouvrir l&apos;étiquette (PDF)
+            {t(locale, "label.ready.cta")}
           </s-button>
         </s-stack>
       );
     case "not_ready":
       return (
-        <s-banner tone="info" heading="Étiquette pas encore prête">
-          <s-paragraph>
-            Tassi crée l&apos;étiquette dès qu&apos;un transporteur accepte l&apos;expédition. Revenez sur cette page
-            dans quelques minutes.
-          </s-paragraph>
+        <s-banner tone="info" heading={t(locale, "label.not_ready.heading")}>
+          <s-paragraph>{t(locale, "label.not_ready.body")}</s-paragraph>
         </s-banner>
       );
     case "unavailable":
       return (
-        <s-banner tone="warning" heading="Pas d'étiquette pour cette expédition">
+        <s-banner tone="warning" heading={t(locale, "label.unavailable.heading")}>
           <s-paragraph>{label.reason}</s-paragraph>
         </s-banner>
       );
     case "unreachable":
       return (
-        <s-banner tone="critical" heading="Tassi est injoignable">
-          <s-paragraph>
-            Impossible de récupérer l&apos;étiquette pour le moment. Réessayez dans quelques instants.
-          </s-paragraph>
+        <s-banner tone="critical" heading={t(locale, "label.unreachable.heading")}>
+          <s-paragraph>{t(locale, "label.unreachable.body")}</s-paragraph>
         </s-banner>
       );
     default:

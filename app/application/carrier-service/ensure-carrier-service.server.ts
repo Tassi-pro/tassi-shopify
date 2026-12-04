@@ -6,6 +6,7 @@
  * (Basic, Starter…). A clear message for the merchant is returned instead.
  */
 import { shopifyAppUrl } from "../../infrastructure/config/env.server";
+import { DEFAULT_LOCALE, t, type Locale } from "../../i18n";
 import { createLogger } from "../../infrastructure/logging/logger.server";
 import { findShopSettings, saveShopSettings } from "../../infrastructure/persistence/shop-settings.repository.server";
 import {
@@ -34,7 +35,11 @@ export function carrierCallbackUrl(): string {
  * 2. finds a "Tassi" service already in Shopify (database emptied, restored…) and updates it;
  * 3. creates a new one.
  */
-export async function ensureCarrierService(admin: ShopifyAdmin, shop: string): Promise<CarrierServiceResult> {
+export async function ensureCarrierService(
+  admin: ShopifyAdmin,
+  shop: string,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<CarrierServiceResult> {
   const { carrierServiceId, carrierCallbackUrl: savedUrl } = await findShopSettings(shop);
   const callbackUrl = carrierCallbackUrl();
   if (carrierServiceId && savedUrl === callbackUrl) return { ok: true, id: carrierServiceId };
@@ -46,11 +51,11 @@ export async function ensureCarrierService(admin: ShopifyAdmin, shop: string): P
 
   if (!result.ok) {
     await saveShopSettings(shop, { carrierServiceId: null, carrierCallbackUrl: null });
-    return { ok: false, message: planNotEligibleMessage(result.reason) };
+    return { ok: false, message: t(locale, "settings.warning.carrier_plan", { reason: result.reason }) };
   }
 
   await saveShopSettings(shop, { carrierServiceId: result.id, carrierCallbackUrl: callbackUrl });
-  logger.info(`${shop} : service ${result.id} actif (${callbackUrl})`);
+  logger.info(`${shop}: carrier service ${result.id} active (${callbackUrl})`);
 
   return result;
 }
@@ -65,15 +70,7 @@ async function updateOrRecreate(
   const updated = await updateCarrierServiceCallback(admin, { id, callbackUrl });
   if (updated.ok) return updated;
 
-  logger.warn(`${shop} : mise à jour refusée (${updated.reason}), le service est recréé`);
+  logger.warn(`${shop}: update refused (${updated.reason}), recreating the service`);
 
   return createCarrierService(admin, { name: CARRIER_NAME, callbackUrl });
-}
-
-function planNotEligibleMessage(shopifyReason: string): string {
-  return (
-    "Shopify n'a pas activé le calcul des frais de port Tassi au paiement. " +
-    "Cette fonction demande le forfait Shopify Grow ou supérieur, ou l'option « Carrier Service » " +
-    `ajoutée à votre forfait. Réponse de Shopify : ${shopifyReason}`
-  );
 }

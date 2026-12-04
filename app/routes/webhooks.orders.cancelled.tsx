@@ -15,5 +15,5 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   const outcome = await cancelOrderShipment(shop, payload as ShopifyOrder);
 
-  return outcome === "retry_later" ? new Response("Erreur passagère, réessayer", { status: 500 }) : new Response();
+  return outcome === "retry_later" ? new Response("Temporary error, retry", { status: 500 }) : new Response();
 };

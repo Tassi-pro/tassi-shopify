@@ -2,6 +2,7 @@
  * Groups shipments the way the merchant follows them: on the home page counters
  * and as filters of the Shipments page.
  */
+import { DEFAULT_LOCALE, t, type Locale } from "../../i18n";
 import { isDelivered, isProblem, isShipped } from "../../domain/package-status";
 import type { ShipmentStatusCount } from "../../infrastructure/persistence/shipment.repository.server";
 
@@ -17,13 +18,9 @@ export type ShipmentBucket = (typeof SHIPMENT_BUCKETS)[number];
 /** Counts per bucket, cancelled orders left out. */
 export type ShipmentSummary = Record<Exclude<ShipmentBucket, "cancelled">, number>;
 
-export const BUCKET_LABELS: Record<ShipmentBucket, string> = {
-  preparing: "En préparation",
-  inTransit: "En transit",
-  delivered: "Livrées",
-  needsAttention: "À traiter",
-  cancelled: "Annulées",
-};
+export function bucketLabel(bucket: ShipmentBucket, locale: Locale = DEFAULT_LOCALE): string {
+  return t(locale, `bucket.${bucket}`);
+}
 
 export function shipmentBucket(shipment: { status: string; tassiStatus: string | null }): ShipmentBucket {
   const { status, tassiStatus } = shipment;

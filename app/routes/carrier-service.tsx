@@ -24,11 +24,11 @@ export const action = async ({ request }: ActionFunctionArgs) => {
 
   const shop = request.headers.get("X-Shopify-Shop-Domain");
   if (!shop) return ratesResponse();
-  logger.info(`${shop} : demande de tarifs reçue`);
+  logger.info(`${shop}: rate request received`);
 
   const rateRequest = parseRateRequest(rawBody);
   if (!rateRequest) {
-    logger.warn(`${shop} : aucun tarif Tassi : corps de la demande illisible`);
+    logger.warn(`${shop}: no Tassi rate: unreadable request body`);
     return ratesResponse();
   }
 

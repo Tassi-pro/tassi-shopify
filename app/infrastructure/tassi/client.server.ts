@@ -22,6 +22,7 @@ import type {
 import { assertPositiveId, validateRatesParams, validateShipmentParams } from "./validation";
 
 export const SANDBOX_URL = "https://sandbox-api.tassi.pro";
+export const PRODUCTION_URL = "https://api.tassi.pro";
 export const SECRET_KEY_PREFIX = "tassi_sec_";
 
 const CLIENT_VERSION = "0.1.0";
@@ -87,11 +88,11 @@ export class TassiClient {
   constructor(options: TassiClientOptions) {
     const apiKey = options.apiKey.trim();
     if (!isSecretApiKey(apiKey)) {
-      throw new TassiError('Clé API invalide : seule une clé secrète "tassi_sec_…" est acceptée.');
+      throw new TassiError('Invalid API key: only a secret key "tassi_sec_…" is accepted.');
     }
     const baseUrl = (options.baseUrl ?? SANDBOX_URL).replace(/\/+$/, "");
     if (!baseUrl.startsWith("https://")) {
-      throw new TassiError("baseUrl doit être une URL https.");
+      throw new TassiError("baseUrl must be an https URL.");
     }
 
     this.apiKey = apiKey;
@@ -162,7 +163,7 @@ export class TassiClient {
   /** Public tracking: no API key is sent. */
   async tracking(trackingNumber: string): Promise<TassiRecord> {
     const trimmed = trackingNumber.trim();
-    if (trimmed === "") throw new TassiError("Le numéro de suivi est vide.");
+    if (trimmed === "") throw new TassiError("The tracking number is empty.");
 
     return this.request("GET", `/tracking/${encodeURIComponent(trimmed)}`, { authenticated: false });
   }
@@ -287,12 +288,12 @@ function parseJsonBody<T>(text: string): T {
   try {
     return JSON.parse(text) as T;
   } catch (error) {
-    throw new TassiError("Réponse de l'API illisible (JSON invalide).", { cause: error });
+    throw new TassiError("Unreadable API response (invalid JSON).", { cause: error });
   }
 }
 
 function networkError(error: unknown): TassiNetworkError {
   const reason = error instanceof Error ? error.message : String(error);
 
-  return new TassiNetworkError(`Impossible de joindre l'API Tassi : ${reason}`, { cause: error });
+  return new TassiNetworkError(`Cannot reach the Tassi API: ${reason}`, { cause: error });
 }

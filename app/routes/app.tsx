@@ -3,24 +3,25 @@ import { Outlet, useLoaderData, useRouteError } from "react-router";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 import { AppProvider } from "@shopify/shopify-app-react-router/react";
 
+import { localizedHref, localeFromRequest, t } from "../i18n";
 import { authenticate } from "../shopify.server";
 
 export const loader = async ({ request }: LoaderFunctionArgs) => {
   await authenticate.admin(request);
 
   // eslint-disable-next-line no-undef
-  return { apiKey: process.env.SHOPIFY_API_KEY || "" };
+  return { apiKey: process.env.SHOPIFY_API_KEY || "", locale: localeFromRequest(request) };
 };
 
 export default function App() {
-  const { apiKey } = useLoaderData<typeof loader>();
+  const { apiKey, locale } = useLoaderData<typeof loader>();
 
   return (
     <AppProvider apiKey={apiKey}>
       <s-app-nav>
-        <s-link href="/app">Home</s-link>
-        <s-link href="/app/settings">Réglages</s-link>
-        <s-link href="/app/shipments">Expéditions</s-link>
+        <s-link href={localizedHref("/app", locale)}>{t(locale, "nav.home")}</s-link>
+        <s-link href={localizedHref("/app/settings", locale)}>{t(locale, "nav.settings")}</s-link>
+        <s-link href={localizedHref("/app/shipments", locale)}>{t(locale, "nav.shipments")}</s-link>
       </s-app-nav>
       <Outlet />
     </AppProvider>

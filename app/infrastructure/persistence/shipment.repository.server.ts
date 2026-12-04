@@ -2,7 +2,7 @@
  * Storage of the Tassi shipment created for each Shopify order (TassiShipment table).
  * One row per order: it is created on the first attempt and updated on the next ones.
  */
-import type { TassiShipment } from "@prisma/client";
+import { Prisma, type TassiShipment } from "@prisma/client";
 
 import prisma from "../../db.server";
 import type { DeliveryOptionType } from "../../domain/delivery-option";
@@ -40,6 +40,29 @@ export async function recordShipment(order: OrderRef, record: ShipmentRecord): P
     create: { ...order, ...record },
     update: record,
   });
+}
+
+/** Statuses a failure must never overwrite: a concurrent delivery of the same order may have shipped it. */
+const FINAL_STATUSES: ShipmentStatus[] = ["confirmed", "cancelled"];
+
+/** Records a failure for this order, unless it is already confirmed or cancelled. */
+export async function recordShipmentFailure(
+  order: OrderRef,
+  details: { error: string; tassiShipmentId?: number | null },
+): Promise<void> {
+  const { shop, shopifyOrderId } = order;
+  const { count } = await prisma.tassiShipment.updateMany({
+    where: { shop, shopifyOrderId, status: { notIn: FINAL_STATUSES } },
+    data: { status: "failed", ...details },
+  });
+  if (count > 0) return;
+
+  try {
+    await prisma.tassiShipment.create({ data: { ...order, status: "failed", ...details } });
+  } catch (error) {
+    // The row exists and is final: keep it.
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
+  }
 }
 
 /** The shipment with this ID, only if it belongs to the shop. */

@@ -22,5 +22,5 @@ export const action = async ({ request }: ActionFunctionArgs) => {
     admin ? (variantIds) => findHsCodes(admin, variantIds) : undefined,
   );
 
-  return outcome === "retry_later" ? new Response("Erreur passagère, réessayer", { status: 500 }) : new Response();
+  return outcome === "retry_later" ? new Response("Temporary error, retry", { status: 500 }) : new Response();
 };
