@@ -5,6 +5,7 @@ import { ServerRouter } from "react-router";
 import { createReadableStreamFromReadable } from "@react-router/node";
 import { type EntryContext } from "react-router";
 import { isbot } from "isbot";
+import { startPaidOrderQueue } from "./application/orders/paid-order-queue.server";
 import { addDocumentResponseHeaders } from "./shopify.server";
 
 /**
@@ -14,6 +15,9 @@ import { addDocumentResponseHeaders } from "./shopify.server";
  */
 const CONNECT_ATTEMPT_TIMEOUT_MS = 1000;
 setDefaultAutoSelectFamilyAttemptTimeout(CONNECT_ATTEMPT_TIMEOUT_MS);
+
+// Paid orders are shipped in the background, outside of the webhook (see paid-order-queue).
+startPaidOrderQueue();
 
 export const streamTimeout = 5000;
 

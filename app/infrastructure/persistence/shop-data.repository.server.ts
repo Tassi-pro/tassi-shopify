@@ -12,6 +12,7 @@ export async function deleteSessions(shop: string): Promise<void> {
 export async function eraseShopData(shop: string): Promise<void> {
   await prisma.$transaction([
     prisma.tassiWebhookEvent.deleteMany({ where: { shop } }),
+    prisma.queuedPaidOrder.deleteMany({ where: { shop } }),
     prisma.tassiShipment.deleteMany({ where: { shop } }),
     prisma.shopSettings.deleteMany({ where: { shop } }),
     prisma.session.deleteMany({ where: { shop } }),

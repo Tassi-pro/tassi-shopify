@@ -9,8 +9,10 @@ const repository = vi.hoisted(() => ({
   recordShipmentError: vi.fn(),
 }));
 const cancelShipment = vi.hoisted(() => vi.fn());
+const queue = vi.hoisted(() => ({ findQueuedPaidOrder: vi.fn(), removeIdlePaidOrder: vi.fn() }));
 
 vi.mock("../../infrastructure/persistence/shipment.repository.server", () => repository);
+vi.mock("../../infrastructure/persistence/paid-order-queue.repository.server", () => queue);
 vi.mock("../shop-settings/shop-settings.server", () => ({
   tassiContextForShop: async () => ({ client: { shipments: { cancel: cancelShipment } } }),
 }));
@@ -42,7 +44,27 @@ function shipment(overrides: Partial<ShipmentRow> = {}): ShipmentRow {
 }
 
 describe("cancelOrderShipment", () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    queue.findQueuedPaidOrder.mockResolvedValue(null);
+  });
+
+  it("drops an order still waiting in the queue", async () => {
+    queue.findQueuedPaidOrder.mockResolvedValue({ id: 3 });
+    queue.removeIdlePaidOrder.mockResolvedValue(true);
+    repository.findShipment.mockResolvedValue(null);
+
+    expect(await cancelOrderShipment(SHOP, ORDER)).toBe("nothing_to_cancel");
+    expect(queue.removeIdlePaidOrder).toHaveBeenCalledWith(3);
+  });
+
+  it("asks Shopify to resend while the shipment is being created", async () => {
+    queue.findQueuedPaidOrder.mockResolvedValue({ id: 3 });
+    queue.removeIdlePaidOrder.mockResolvedValue(false);
+
+    expect(await cancelOrderShipment(SHOP, ORDER)).toBe("retry_later");
+    expect(repository.findShipment).not.toHaveBeenCalled();
+  });
 
   it("cancels on Tassi with a stable idempotency key", async () => {
     repository.findShipment.mockResolvedValue(shipment());

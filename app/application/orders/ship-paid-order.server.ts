@@ -15,6 +15,7 @@ import {
   type OrderRef,
 } from "../../infrastructure/persistence/shipment.repository.server";
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
+import type { TassiClientTuning } from "../../infrastructure/tassi/client.server";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
 import {
@@ -43,6 +44,7 @@ interface Attempt {
   /** Creation attempt: part of the idempotency keys. */
   number: number;
   findHsCodes?: HsCodeLookup;
+  tuning: TassiClientTuning;
 }
 
 const logger = createLogger("orders/paid");
@@ -51,6 +53,7 @@ export async function shipPaidOrder(
   shop: string,
   order: ShopifyOrder,
   findHsCodes?: HsCodeLookup,
+  tuning: TassiClientTuning = SHOPIFY_WEBHOOK_TUNING,
 ): Promise<ShipPaidOrderOutcome> {
   const optionType = tassiOptionFromOrder(order);
   if (!optionType) return "not_tassi";
@@ -72,7 +75,7 @@ export async function shipPaidOrder(
   }
 
   try {
-    return await createAndConfirmShipment({ ref, order, number: existing?.attempt ?? 1, findHsCodes });
+    return await createAndConfirmShipment({ ref, order, number: existing?.attempt ?? 1, findHsCodes, tuning });
   } catch (error) {
     const message = errorMessage(error);
     const temporary = isTemporaryTassiFailure(error);
@@ -85,9 +88,9 @@ export async function shipPaidOrder(
 }
 
 async function createAndConfirmShipment(attempt: Attempt): Promise<ShipPaidOrderOutcome> {
-  const { ref, order, number } = attempt;
+  const { ref, order, number, tuning } = attempt;
   const { shop, shopifyOrderId, optionType } = ref;
-  const { client, pickupPointId } = await tassiContextForShop(shop, SHOPIFY_WEBHOOK_TUNING);
+  const { client, pickupPointId } = await tassiContextForShop(shop, tuning);
 
   const hsCodes = await loadHsCodes(attempt);
   const mapped = orderToShipmentParams(order, pickupPointId, hsCodes);
