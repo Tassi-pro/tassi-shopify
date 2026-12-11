@@ -11,10 +11,14 @@ const repository = vi.hoisted(() => ({
 const fetchOrder = vi.hoisted(() => vi.fn());
 const shipPaidOrder = vi.hoisted(() => vi.fn());
 const cancelShipment = vi.hoisted(() => vi.fn());
+const queueRepository = vi.hoisted(() => ({ findQueuedPaidOrder: vi.fn(), removeIdlePaidOrder: vi.fn() }));
+const queue = vi.hoisted(() => ({ queuePaidOrder: vi.fn(), wakePaidOrderQueue: vi.fn() }));
 
 vi.mock("../../infrastructure/persistence/shipment.repository.server", () => repository);
 vi.mock("../../infrastructure/shopify/order.gateway.server", () => ({ fetchOrder }));
 vi.mock("../../infrastructure/shopify/product-customs.gateway.server", () => ({ findHsCodes: vi.fn() }));
+vi.mock("../../infrastructure/persistence/paid-order-queue.repository.server", () => queueRepository);
+vi.mock("./paid-order-queue.server", () => queue);
 vi.mock("./ship-paid-order.server", () => ({ shipPaidOrder }));
 vi.mock("../shop-settings/shop-settings.server", () => ({
   tassiContextForShop: async () => ({ client: { shipments: { cancel: cancelShipment } } }),
@@ -52,6 +56,7 @@ describe("retryShipment", () => {
     vi.clearAllMocks();
     fetchOrder.mockResolvedValue(ORDER);
     shipPaidOrder.mockResolvedValue("shipped");
+    queueRepository.findQueuedPaidOrder.mockResolvedValue(null);
   });
 
   it("retries a shipment Tassi refused at creation with a new attempt", async () => {
@@ -96,5 +101,37 @@ describe("retryShipment", () => {
 
     expect((await retryShipment(ADMIN, SHOP, 7)).ok).toBe(false);
     expect(fetchOrder).not.toHaveBeenCalled();
+  });
+
+  it("leaves the order to the worker that is shipping it right now", async () => {
+    repository.findShopShipment.mockResolvedValue(shipment({ status: "failed", tassiStatus: null }));
+    queueRepository.findQueuedPaidOrder.mockResolvedValue({ id: 3 });
+    queueRepository.removeIdlePaidOrder.mockResolvedValue(false);
+
+    expect((await retryShipment(ADMIN, SHOP, 7)).ok).toBe(true);
+    expect(shipPaidOrder).not.toHaveBeenCalled();
+    expect(repository.startNewAttempt).not.toHaveBeenCalled();
+    expect(queue.queuePaidOrder).not.toHaveBeenCalled();
+  });
+
+  it("requeues an idle queued order instead of running a parallel attempt", async () => {
+    repository.findShopShipment.mockResolvedValue(shipment({ status: "failed", tassiStatus: null }));
+    queueRepository.findQueuedPaidOrder.mockResolvedValue({ id: 3 });
+    queueRepository.removeIdlePaidOrder.mockResolvedValue(true);
+
+    expect((await retryShipment(ADMIN, SHOP, 7)).ok).toBe(true);
+    expect(queue.queuePaidOrder).toHaveBeenCalledWith(SHOP, ORDER);
+    expect(queue.wakePaidOrderQueue).toHaveBeenCalled();
+    expect(shipPaidOrder).not.toHaveBeenCalled();
+  });
+
+  it("hands the order to the queue when Tassi is unavailable", async () => {
+    repository.findShopShipment.mockResolvedValue(shipment({ status: "failed", tassiStatus: null }));
+    shipPaidOrder.mockResolvedValue("retry_later");
+
+    await retryShipment(ADMIN, SHOP, 7);
+
+    expect(queue.queuePaidOrder).toHaveBeenCalledWith(SHOP, ORDER);
+    expect(queue.wakePaidOrderQueue).toHaveBeenCalled();
   });
 });

@@ -1,6 +1,8 @@
 /**
  * Tassi events already handled (TassiWebhookEvent table), used to ignore duplicates.
  */
+import { Prisma } from "@prisma/client";
+
 import prisma from "../../db.server";
 
 export async function isEventHandled(shop: string, eventId: number): Promise<boolean> {
@@ -14,5 +16,9 @@ export async function isEventHandled(shop: string, eventId: number): Promise<boo
  * the unique constraint rejects the second one: that is expected and ignored.
  */
 export async function markEventHandled(shop: string, eventId: number, type: string): Promise<void> {
-  await prisma.tassiWebhookEvent.create({ data: { shop, eventId, type } }).catch(() => undefined);
+  try {
+    await prisma.tassiWebhookEvent.create({ data: { shop, eventId, type } });
+  } catch (error) {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
+  }
 }

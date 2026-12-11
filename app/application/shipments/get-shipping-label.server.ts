@@ -64,6 +64,7 @@ export async function getShippingLabel(
 function unavailableReason(status: string, locale: Locale): string {
   if (status === "cancelled") return t(locale, "label.reason.cancelled");
   if (status === "failed") return t(locale, "label.reason.failed");
+  if (status === "pending") return t(locale, "label.reason.pending");
 
   return t(locale, "label.reason.unknown");
 }

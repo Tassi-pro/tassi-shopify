@@ -18,6 +18,9 @@ export function shipmentBadge(
   // The shipment could not be created on Tassi (address, phone…).
   if (shipment.status === "failed") return { label: t(locale, "badge.failed"), tone: "critical" };
 
+  // Tassi was unreachable: the queue tries again by itself.
+  if (shipment.status === "pending") return { label: t(locale, "badge.retrying"), tone: "warning" };
+
   // The order was cancelled in Shopify and the Tassi shipment with it.
   if (shipment.status === "cancelled") return { label: t(locale, "badge.cancelled"), tone: "neutral" };
 

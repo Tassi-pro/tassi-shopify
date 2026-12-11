@@ -85,7 +85,7 @@ function toView(shipment: ShipmentRow, locale: Locale): ShipmentView {
     badge: shipmentBadge(shipment, locale),
     trackingNumber: shipment.trackingNumber,
     trackingUrl: shipment.trackingNumber ? (trackingUrl(shipment.trackingNumber, trackingUrlTemplate()) ?? null) : null,
-    error: shipment.error,
+    error: shipment.status === "pending" ? null : shipment.error,
     label: labelAvailability(shipment),
     retryable: isRetryable(shipment),
     createdAt: shipment.createdAt.toISOString(),

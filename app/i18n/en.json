@@ -31,6 +31,7 @@
   "bucket.cancelled": "Cancelled",
 
   "badge.failed": "Creation failed",
+  "badge.retrying": "Retrying automatically",
   "badge.cancelled": "Cancelled",
   "badge.confirmed": "Confirmed",
 
@@ -73,12 +74,14 @@
   "retry.shipped": "The shipment is created and confirmed with Tassi.",
   "retry.already_shipped": "This order is already shipped with Tassi.",
   "retry.rejected": "Tassi still refuses the shipment: the reason is shown under the order.",
-  "retry.retry_later": "Tassi is unavailable for now. Try again in a few minutes.",
+  "retry.retry_later": "Tassi is unavailable for now. The app will try again automatically.",
   "retry.cancelled": "The order was cancelled in Shopify: nothing was shipped.",
   "retry.not_tassi": "The order no longer uses a Tassi delivery method.",
   "retry.not_found": "Shipment not found.",
   "retry.not_retryable": "This shipment cannot be retried.",
   "retry.order_gone": "The order no longer exists in Shopify.",
+  "retry.queued": "The shipment is queued and will be created within seconds.",
+  "retry.in_progress": "This shipment is being created right now. Refresh the page in a moment.",
 
   "label.title": "Label",
   "label.title_order": "Label for order {order}",
@@ -94,6 +97,7 @@
   "label.reason.ended": "This shipment ended before pickup. Retry it from the Shipments page.",
   "label.reason.cancelled": "The shipment was cancelled.",
   "label.reason.failed": "Tassi did not create this shipment.",
+  "label.reason.pending": "Tassi did not create this shipment yet. The app is retrying automatically.",
   "label.reason.unknown": "This shipment does not exist at Tassi.",
 
   "settings.title": "Tassi settings",
@@ -144,6 +148,7 @@
   "settings.warning.pickup_no_gps": "This pickup point has no GPS coordinates: Tassi guesses its position from the address, which may be wrong. Enter them in your Tassi dashboard.",
   "settings.warning.pickup_not_serviceable": "Tassi says this pickup point is not served for now.",
   "settings.warning.carrier_plan": "Shopify did not enable Tassi shipping rates at checkout. This feature requires the Shopify Grow plan or higher, or the \"Carrier Service\" option added to your plan. Shopify's response: {reason}",
+  "settings.warning.carrier_unreachable": "Your settings are saved, but Shopify could not be reached to enable Tassi rates at checkout. Save the settings again in a moment.",
   "settings.warning.webhook": "Automatic parcel tracking could not be enabled. Try again by saving the settings once more.",
 
   "rates.express": "Tassi Express",

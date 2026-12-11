@@ -18,6 +18,13 @@ describe("shipmentBadge", () => {
     });
   });
 
+  it("shows a shipment the queue still retries as retrying, not failed", () => {
+    expect(shipmentBadge({ status: "pending", tassiStatus: null })).toEqual({
+      label: "Retrying automatically",
+      tone: "warning",
+    });
+  });
+
   it("shows Cancelled once the order was cancelled", () => {
     expect(shipmentBadge({ status: "cancelled", tassiStatus: "in_transit" })).toEqual({
       label: "Cancelled",

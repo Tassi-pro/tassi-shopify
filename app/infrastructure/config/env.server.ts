@@ -6,10 +6,25 @@
  */
 
 import type { TassiEnvironment } from "../../domain/tassi-environment";
+import { createLogger } from "../logging/logger.server";
 
-/** Environment given to a shop that has just installed the app. */
+const logger = createLogger("config");
+let warnedAboutProductionDefault = false;
+
+/**
+ * Environment given to a shop that has just installed the app.
+ * Production only when this server is allowed to call it: otherwise sandbox.
+ */
 export function defaultTassiEnvironment(): TassiEnvironment {
-  return process.env.TASSI_DEFAULT_ENVIRONMENT === "production" ? "production" : "sandbox";
+  if (process.env.TASSI_DEFAULT_ENVIRONMENT !== "production") return "sandbox";
+  if (isProductionAllowed()) return "production";
+
+  if (!warnedAboutProductionDefault) {
+    warnedAboutProductionDefault = true;
+    logger.warn("TASSI_DEFAULT_ENVIRONMENT=production ignored: TASSI_ALLOW_PRODUCTION is not true, using sandbox.");
+  }
+
+  return "sandbox";
 }
 
 /** Is this server allowed to call the production API? */
