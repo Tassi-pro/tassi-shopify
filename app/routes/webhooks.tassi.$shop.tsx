@@ -12,7 +12,7 @@ import { handleTassiEvent, type TassiEventOutcome } from "../application/tassi-w
 const RESPONSES: Record<TassiEventOutcome, () => Response> = {
   handled: () => new Response(),
   unknown_shop: () => new Response("Unknown shop", { status: 404 }),
-  invalid_signature: () => new Response("Signature invalide", { status: 400 }),
+  invalid_signature: () => new Response("Invalid signature", { status: 400 }),
   retry_later: () => new Response("Shopify update failed, retry", { status: 500 }),
 };
 

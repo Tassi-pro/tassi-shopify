@@ -13,7 +13,7 @@ interface MutationPayload {
   userErrors: UserError[];
 }
 
-const UNKNOWN_REASON = "raison inconnue";
+const UNKNOWN_REASON = "unknown reason";
 
 const LIST_QUERY = `#graphql
   query TassiCarrierServices {

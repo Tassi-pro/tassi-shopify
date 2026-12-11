@@ -1,8 +1,8 @@
 /**
  * Server configuration read from environment variables.
  *
- * Every process.env access of the app lives here, so the rest of the code never
- * depends on variable names.
+ * Most of the app's variables are read here, so the rest of the code does not depend
+ * on their names. The Shopify library reads its own (SHOPIFY_*, SCOPES) in shopify.server.ts.
  */
 
 import type { TassiEnvironment } from "../../domain/tassi-environment";

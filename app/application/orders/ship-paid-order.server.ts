@@ -1,8 +1,8 @@
 /**
  * Use case: a Shopify order has been paid → create and confirm its Tassi shipment.
  *
- * Shopify may deliver the same event several times, and retries it when the app
- * answers with an error. Idempotency keys guarantee no duplicate is ever created.
+ * The same order may be attempted several times (queue retries, merchant retry).
+ * Idempotency keys guarantee no duplicate is ever created.
  * A merchant retry (after fixing the order) starts a new attempt, with new keys.
  */
 import { IdempotencyKey, Shipments, type CreateShipmentParams, type TassiClient } from "@tassi/node";
@@ -30,7 +30,7 @@ import { SHOPIFY_WEBHOOK_TUNING } from "./webhook-tuning";
  * - not_tassi / already_shipped / cancelled: nothing to do.
  * - shipped: the shipment is confirmed.
  * - rejected: definitive failure, recorded for the merchant.
- * - retry_later: transient failure (network, Tassi unavailable): Shopify should resend the event.
+ * - retry_later: transient failure (network, Tassi unavailable): the queue tries again.
  */
 export type ShipPaidOrderOutcome =
   "not_tassi" | "already_shipped" | "cancelled" | "shipped" | "rejected" | "retry_later";

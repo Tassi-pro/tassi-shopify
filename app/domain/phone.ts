@@ -1,4 +1,4 @@
-/** Calling codes of the countries covered by Tassi (README, section 5). */
+/** Calling codes of the countries covered by Tassi. */
 const CALLING_CODES: Record<string, string> = {
   BJ: "+229",
   TG: "+228",

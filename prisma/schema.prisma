@@ -1,13 +1,7 @@
-// This is your Prisma schema file,
-// learn more about it in the docs: https://pris.ly/d/prisma-schema
-
 generator client {
   provider = "prisma-client-js"
 }
 
-// Note that some adapters may set a maximum length for the String type by default, please ensure your strings are long
-// enough when changing adapters.
-// See https://www.prisma.io/docs/orm/reference/prisma-schema-reference#string for more information
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
@@ -35,7 +29,7 @@ model Session {
 
 /// Tassi settings of a Shopify shop. One row per shop.
 model ShopSettings {
-  shop             String   @id              // e.g. "atunselabs.myshopify.com"
+  shop             String   @id              // e.g. "my-shop.myshopify.com"
   environment      String   @default("sandbox") // "sandbox" or "production"
   apiKeyEncrypted  String?                   // Tassi API key, encrypted (infrastructure/crypto/secret-cipher.server.ts)
   pickupPointId    Int?                      // merchant's Tassi pickup point

@@ -13,7 +13,7 @@ const AMOUNT_PATTERN = /^(-?)(\d+)(?:\.(\d+))?$/;
 export function toCents(amount: string): number {
   const match = AMOUNT_PATTERN.exec(amount.trim());
   if (!match) {
-    throw new Error(`Montant invalide : "${amount}"`);
+    throw new Error(`Invalid amount: "${amount}"`);
   }
 
   const [, sign, units, rawDecimals = ""] = match;
@@ -62,5 +62,5 @@ export function normalizeAmount(value: unknown): string | null {
   if (typeof value === "string") return value;
   if (typeof value === "number") return fromCents(Math.round(value * CENTS_PER_UNIT));
 
-  throw new Error(`Montant inattendu : ${typeof value}`);
+  throw new Error(`Unexpected amount type: ${typeof value}`);
 }

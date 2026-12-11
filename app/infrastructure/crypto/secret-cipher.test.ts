@@ -49,7 +49,7 @@ describe("API key encryption", () => {
   });
 
   it("requires a valid encryption key", () => {
-    process.env.TASSI_ENCRYPTION_KEY = "trop-courte";
+    process.env.TASSI_ENCRYPTION_KEY = "too-short";
 
     expect(() => encryptSecret(KEY)).toThrow(/32 bytes/);
   });
