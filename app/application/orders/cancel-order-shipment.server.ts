@@ -10,6 +10,10 @@ import { IdempotencyKey } from "@tassi/node";
 import { isShipped } from "../../domain/package-status";
 import { createLogger, errorMessage } from "../../infrastructure/logging/logger.server";
 import {
+  findQueuedPaidOrder,
+  removeIdlePaidOrder,
+} from "../../infrastructure/persistence/paid-order-queue.repository.server";
+import {
   findShipment,
   recordShipmentCancelled,
   recordShipmentError,
@@ -38,6 +42,13 @@ export type CancelOrderShipmentOutcome =
 const logger = createLogger("orders/cancelled");
 
 export async function cancelOrderShipment(shop: string, order: ShopifyOrder): Promise<CancelOrderShipmentOutcome> {
+  // Still queued: it will not be shipped. Being shipped right now: wait for the shipment, then cancel it.
+  const queued = await findQueuedPaidOrder(shop, String(order.id));
+  if (queued && !(await removeIdlePaidOrder(queued.id))) {
+    logger.info(`${shop}: ${order.name} cancelled while its shipment is being created, Shopify will resend the event`);
+    return "retry_later";
+  }
+
   const shipment = await findShipment(shop, String(order.id));
   if (!shipment || shipment.status !== "confirmed" || shipment.tassiShipmentId === null) {
     return "nothing_to_cancel";

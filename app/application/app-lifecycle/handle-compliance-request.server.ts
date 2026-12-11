@@ -6,6 +6,7 @@
  * without being kept here.
  */
 import { createLogger } from "../../infrastructure/logging/logger.server";
+import { deleteQueuedPaidOrders } from "../../infrastructure/persistence/paid-order-queue.repository.server";
 import { deleteShipmentsForOrders } from "../../infrastructure/persistence/shipment.repository.server";
 import { eraseShopData } from "../../infrastructure/persistence/shop-data.repository.server";
 
@@ -31,6 +32,7 @@ export async function handleComplianceRequest({ shop, topic, payload }: Complian
     case "CUSTOMERS_REDACT": {
       const orderIds = ((payload as RedactCustomerPayload).orders_to_redact ?? []).map(String);
       const count = await deleteShipmentsForOrders(shop, orderIds);
+      await deleteQueuedPaidOrders(shop, orderIds);
       logger.info(`${shop}: customer erasure, ${count} shipment(s) deleted`);
       return;
     }

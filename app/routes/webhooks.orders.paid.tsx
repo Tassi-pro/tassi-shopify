@@ -1,26 +1,21 @@
 /**
- * "Order paid" webhook: creates and confirms the Tassi shipment.
+ * "Order paid" webhook: queues the order, a worker creates and confirms its Tassi shipment
+ * (application/orders/paid-order-queue.server.ts).
  *
- * 200: handled, nothing to do, or definitive error (recorded for the merchant).
- * 500: transient error (network, Tassi unavailable): Shopify resends the event,
- *      and the idempotency keys guarantee no duplicate is created.
+ * Shopify waits about 5 s for an answer: shipping happens after it.
+ * 200: queued, or not a Tassi order.
+ * 500: the order could not be queued: Shopify resends the event.
  */
 import type { ActionFunctionArgs } from "react-router";
 
-import { shipPaidOrder } from "../application/orders/ship-paid-order.server";
-import { findHsCodes } from "../infrastructure/shopify/product-customs.gateway.server";
+import { queuePaidOrder, wakePaidOrderQueue } from "../application/orders/paid-order-queue.server";
 import type { ShopifyOrder } from "../infrastructure/shopify/types";
 import { authenticate } from "../shopify.server";
 
 export const action = async ({ request }: ActionFunctionArgs) => {
-  const { shop, payload, admin } = await authenticate.webhook(request);
+  const { shop, payload } = await authenticate.webhook(request);
 
-  // No admin context when the shop has no session left: the shipment goes without HS codes.
-  const outcome = await shipPaidOrder(
-    shop,
-    payload as ShopifyOrder,
-    admin ? (variantIds) => findHsCodes(admin, variantIds) : undefined,
-  );
+  if ((await queuePaidOrder(shop, payload as ShopifyOrder)) === "queued") wakePaidOrderQueue();
 
-  return outcome === "retry_later" ? new Response("Temporary error, retry", { status: 500 }) : new Response();
+  return new Response();
 };

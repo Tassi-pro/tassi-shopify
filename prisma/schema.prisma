@@ -83,3 +83,21 @@ model TassiWebhookEvent {
 }
 
 
+
+/// A paid Tassi order waiting for its shipment. The webhook only queues it: Shopify
+/// expects an answer within 5 s, while creating a shipment can take longer.
+model QueuedPaidOrder {
+  id             Int       @id @default(autoincrement())
+  shop           String
+  shopifyOrderId String
+  orderName      String
+  optionType     String
+  attempts       Int       @default(0)   // processing attempts so far
+  runAt          DateTime  @default(now()) // not processed before this time
+  lockedAt       DateTime?               // set while a worker ships it
+  lastError      String?
+  createdAt      DateTime  @default(now())
+
+  @@unique([shop, shopifyOrderId])
+  @@index([runAt])
+}
