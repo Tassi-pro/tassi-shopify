@@ -10,7 +10,7 @@ import { deleteQueuedPaidOrders } from "../../infrastructure/persistence/paid-or
 import { deleteShipmentsForOrders } from "../../infrastructure/persistence/shipment.repository.server";
 import { eraseShopData } from "../../infrastructure/persistence/shop-data.repository.server";
 
-export interface ComplianceRequest {
+interface ComplianceRequest {
   shop: string;
   topic: string;
   payload: unknown;

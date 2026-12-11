@@ -1,7 +1,7 @@
 /**
  * Minimal console logger that prefixes every line with its scope, e.g. "[orders/paid]".
  */
-export interface Logger {
+interface Logger {
   info(message: string, ...details: unknown[]): void;
   warn(message: string, ...details: unknown[]): void;
 }

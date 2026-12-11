@@ -2,6 +2,7 @@
  * Read side of the "Shipments" page: the shop's latest shipments, ready to display,
  * optionally narrowed to one bucket ("in transit", "needs attention"…).
  */
+import type { TassiShipment } from "@prisma/client";
 import { isAcceptedByCarrier } from "../../domain/package-status";
 import { DEFAULT_LOCALE, hasMessage, t, type Locale } from "../../i18n";
 import { trackingUrl } from "../../domain/tracking-url";
@@ -9,12 +10,12 @@ import { trackingUrlTemplate } from "../../infrastructure/config/env.server";
 import {
   countShipmentsByStatus,
   listRecentShipments,
-  type ShipmentRow,
 } from "../../infrastructure/persistence/shipment.repository.server";
 import { canHaveLabel } from "./get-shipping-label.server";
 import { shipmentBadge, type ShipmentBadge } from "./shipment-badge";
 import { endedBeforePickup, isRetryable } from "./shipment-retry";
-import { SHIPMENT_BUCKETS, shipmentBucket, type ShipmentBucket } from "./shipment-bucket";
+import { SHIPMENT_BUCKETS, type ShipmentBucket } from "./shipment-bucket";
+import { shipmentBucket } from "./shipment-bucket.server";
 
 /** Most recent shipments looked at; filtering happens on them. */
 const PAGE_SIZE = 250;
@@ -76,7 +77,7 @@ function optionLabel(optionType: string, locale: Locale): string {
   return hasMessage(key) ? t(locale, key) : optionType;
 }
 
-function toView(shipment: ShipmentRow, locale: Locale): ShipmentView {
+function toView(shipment: TassiShipment, locale: Locale): ShipmentView {
   return {
     id: shipment.id,
     shopifyOrderId: shipment.shopifyOrderId,
@@ -92,7 +93,7 @@ function toView(shipment: ShipmentRow, locale: Locale): ShipmentView {
   };
 }
 
-function labelAvailability(shipment: ShipmentRow): LabelAvailability {
+function labelAvailability(shipment: TassiShipment): LabelAvailability {
   if (!canHaveLabel(shipment) || endedBeforePickup(shipment)) return "none";
 
   return shipment.tassiStatus && isAcceptedByCarrier(shipment.tassiStatus) ? "printable" : "waiting";

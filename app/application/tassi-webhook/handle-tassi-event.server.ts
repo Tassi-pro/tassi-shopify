@@ -23,7 +23,7 @@ import { packageUpdateFromEvent, type PackageUpdate } from "./package-update.map
  */
 export type TassiEventOutcome = "handled" | "unknown_shop" | "invalid_signature" | "retry_later";
 
-export interface TassiDelivery {
+interface TassiDelivery {
   shop: string;
   /** RAW body, before any JSON.parse: the signature covers it. */
   payload: string;

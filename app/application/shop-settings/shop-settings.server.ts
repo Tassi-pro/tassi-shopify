@@ -2,18 +2,16 @@
  * Read side of the shop settings: what the settings page shows, and the Tassi
  * client built from the shop's own key and environment.
  */
-import { fromCents } from "../../domain/money";
-import type { TassiEnvironment } from "../../domain/tassi-environment";
 import { maskSecret } from "../../infrastructure/crypto/secret-cipher.server";
 import { findShopSettings, type ShopSettings } from "../../infrastructure/persistence/shop-settings.repository.server";
-import type { TassiClient } from "@tassi/node";
+import { Amount, type Environment, type TassiClient } from "@tassi/node";
 
 import { createTassiClient, type TassiClientTuning } from "../../infrastructure/tassi/client.server";
 
 /** Settings safe to send to the browser: the API key is masked. */
 export interface ShopSettingsView {
   shop: string;
-  environment: TassiEnvironment;
+  environment: Environment;
   apiKeyMasked: string | null;
   pickupPointId: number | null;
   carrierServiceId: string | null;
@@ -28,16 +26,8 @@ export interface ShopSettingsView {
 export interface ShopTassiContext {
   client: TassiClient;
   pickupPointId: number;
-  environment: TassiEnvironment;
+  environment: Environment;
   fallbackRateCents: number | null;
-}
-
-/** The shop has not entered its API key or its pickup point yet. */
-export class ShopNotConfiguredError extends Error {
-  constructor(shop: string) {
-    super(`Shop ${shop} has not configured its Tassi API key and pickup point yet.`);
-    this.name = "ShopNotConfiguredError";
-  }
 }
 
 /** A shop can ship with Tassi once it has both an API key and a pickup point. */
@@ -55,16 +45,17 @@ export async function getShopSettingsView(shop: string): Promise<ShopSettingsVie
     pickupPointId: settings.pickupPointId,
     carrierServiceId: settings.carrierServiceId,
     carrierCallbackUrl: settings.carrierCallbackUrl,
-    fallbackRate: settings.fallbackRateCents === null ? null : fromCents(settings.fallbackRateCents),
+    fallbackRate: settings.fallbackRateCents === null ? null : Amount.fromCents(settings.fallbackRateCents),
     trackingActive: settings.tassiWebhook !== null,
     configured: isShopConfigured(settings),
   };
 }
 
-/** Builds the shop's Tassi client. Throws ShopNotConfiguredError when settings are missing. */
+/** Builds the shop's Tassi client. Throws when the API key or the pickup point is missing. */
 export async function tassiContextForShop(shop: string, tuning: TassiClientTuning = {}): Promise<ShopTassiContext> {
   const { apiKey, pickupPointId, environment, fallbackRateCents } = await findShopSettings(shop);
-  if (!apiKey || !pickupPointId) throw new ShopNotConfiguredError(shop);
+  if (!apiKey || !pickupPointId)
+    throw new Error(`Shop ${shop} has not configured its Tassi API key and pickup point yet.`);
 
   return {
     client: createTassiClient(apiKey, environment, tuning),

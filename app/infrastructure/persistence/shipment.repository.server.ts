@@ -5,9 +5,7 @@
 import { Prisma, type TassiShipment } from "@prisma/client";
 
 import prisma from "../../db.server";
-import type { DeliveryOptionType } from "../../domain/delivery-option";
-
-export type ShipmentRow = TassiShipment;
+import type { OptionType } from "@tassi/node";
 
 /**
  * confirmed: created and paid on Tassi. failed: Tassi refused it, or the app gave up.
@@ -27,7 +25,7 @@ export interface OrderRef {
   shop: string;
   shopifyOrderId: string;
   orderName: string;
-  optionType: DeliveryOptionType;
+  optionType: OptionType;
 }
 
 export async function findShipment(shop: string, shopifyOrderId: string) {
@@ -82,7 +80,7 @@ async function recordUnsettled(
 }
 
 /** The shipment with this ID, only if it belongs to the shop. */
-export async function findShopShipment(shop: string, id: number): Promise<ShipmentRow | null> {
+export async function findShopShipment(shop: string, id: number): Promise<TassiShipment | null> {
   return prisma.tassiShipment.findFirst({ where: { id, shop } });
 }
 
@@ -125,12 +123,12 @@ export async function recordShipmentError(id: number, error: string): Promise<vo
   await prisma.tassiShipment.update({ where: { id }, data: { error } });
 }
 
-export async function findShipmentByTassiId(shop: string, tassiShipmentId: number): Promise<ShipmentRow | null> {
+export async function findShipmentByTassiId(shop: string, tassiShipmentId: number): Promise<TassiShipment | null> {
   return prisma.tassiShipment.findFirst({ where: { shop, tassiShipmentId } });
 }
 
 /** The shop's most recent shipments first. */
-export async function listRecentShipments(shop: string, limit: number): Promise<ShipmentRow[]> {
+export async function listRecentShipments(shop: string, limit: number): Promise<TassiShipment[]> {
   return prisma.tassiShipment.findMany({ where: { shop }, orderBy: { createdAt: "desc" }, take: limit });
 }
 
@@ -138,7 +136,7 @@ export async function listRecentShipments(shop: string, limit: number): Promise<
 export async function recordTassiStatus(
   id: number,
   update: { status: string; happenedAt: Date; trackingNumber: string | null },
-): Promise<ShipmentRow> {
+): Promise<TassiShipment> {
   return prisma.tassiShipment.update({
     where: { id },
     data: {

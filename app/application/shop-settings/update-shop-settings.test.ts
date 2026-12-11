@@ -52,4 +52,31 @@ describe("updateShopSettings", () => {
     expect(settings.saveShopSettings).toHaveBeenCalled();
     expect(result).toEqual({ ok: true, warnings: [expect.stringContaining("saved")] });
   });
+
+  it("saves the fallback rate in cents, however the merchant typed it", async () => {
+    for (const [typed, cents] of [
+      ["5", 500],
+      ["5,5", 550],
+      [" 12.90 ", 1290],
+      ["", null],
+    ] as const) {
+      settings.saveShopSettings.mockClear();
+
+      await updateShopSettings(ADMIN, SHOP, { ...FORM, fallbackRate: typed });
+
+      expect(settings.saveShopSettings).toHaveBeenCalledWith(
+        SHOP,
+        expect.objectContaining({ fallbackRateCents: cents }),
+      );
+    }
+  });
+
+  it("refuses an invalid fallback rate without saving", async () => {
+    for (const typed of ["-3", "abc", "1.999"]) {
+      const result = await updateShopSettings(ADMIN, SHOP, { ...FORM, fallbackRate: typed });
+
+      expect(result.ok).toBe(false);
+    }
+    expect(settings.saveShopSettings).not.toHaveBeenCalled();
+  });
 });

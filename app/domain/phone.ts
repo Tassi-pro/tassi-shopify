@@ -19,7 +19,7 @@ const CALLING_CODES: Record<string, string> = {
 
 const PHONE_SEPARATORS = /[\s.()-]/g;
 
-export interface SplitPhone {
+interface SplitPhone {
   prefix?: string;
   number: string;
 }

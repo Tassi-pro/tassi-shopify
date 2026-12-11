@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ShipmentRow } from "../../infrastructure/persistence/shipment.repository.server";
+import type { TassiShipment } from "@prisma/client";
 import { TassiApiError, TassiNetworkError } from "@tassi/node";
 
 const repository = vi.hoisted(() => ({
@@ -11,7 +11,7 @@ const repository = vi.hoisted(() => ({
 const fetchOrder = vi.hoisted(() => vi.fn());
 const shipPaidOrder = vi.hoisted(() => vi.fn());
 const cancelShipment = vi.hoisted(() => vi.fn());
-const queueRepository = vi.hoisted(() => ({ findQueuedPaidOrder: vi.fn(), removeIdlePaidOrder: vi.fn() }));
+const queueRepository = vi.hoisted(() => ({ removeIdlePaidOrder: vi.fn() }));
 const queue = vi.hoisted(() => ({ queuePaidOrder: vi.fn(), wakePaidOrderQueue: vi.fn() }));
 
 vi.mock("../../infrastructure/persistence/shipment.repository.server", () => repository);
@@ -30,7 +30,7 @@ const SHOP = "shop.myshopify.com";
 const ADMIN = {} as Parameters<typeof retryShipment>[0];
 const ORDER = { id: 1005, name: "#1005" };
 
-function shipment(overrides: Partial<ShipmentRow> = {}): ShipmentRow {
+function shipment(overrides: Partial<TassiShipment> = {}): TassiShipment {
   return {
     id: 7,
     shop: SHOP,
@@ -56,7 +56,7 @@ describe("retryShipment", () => {
     vi.clearAllMocks();
     fetchOrder.mockResolvedValue(ORDER);
     shipPaidOrder.mockResolvedValue("shipped");
-    queueRepository.findQueuedPaidOrder.mockResolvedValue(null);
+    queueRepository.removeIdlePaidOrder.mockResolvedValue("none");
   });
 
   it("retries a shipment Tassi refused at creation with a new attempt", async () => {
@@ -65,7 +65,7 @@ describe("retryShipment", () => {
     expect((await retryShipment(ADMIN, SHOP, 7)).ok).toBe(true);
     expect(repository.startNewAttempt).toHaveBeenCalledWith(7);
     expect(cancelShipment).not.toHaveBeenCalled();
-    expect(shipPaidOrder).toHaveBeenCalledWith(SHOP, ORDER, expect.any(Function));
+    expect(shipPaidOrder).toHaveBeenCalledWith(SHOP, ORDER, expect.any(Function), expect.any(Object));
   });
 
   it("releases a shipment the carrier refused, then creates a new one", async () => {
@@ -105,8 +105,7 @@ describe("retryShipment", () => {
 
   it("leaves the order to the worker that is shipping it right now", async () => {
     repository.findShopShipment.mockResolvedValue(shipment({ status: "failed", tassiStatus: null }));
-    queueRepository.findQueuedPaidOrder.mockResolvedValue({ id: 3 });
-    queueRepository.removeIdlePaidOrder.mockResolvedValue(false);
+    queueRepository.removeIdlePaidOrder.mockResolvedValue("locked");
 
     expect((await retryShipment(ADMIN, SHOP, 7)).ok).toBe(true);
     expect(shipPaidOrder).not.toHaveBeenCalled();
@@ -116,8 +115,7 @@ describe("retryShipment", () => {
 
   it("requeues an idle queued order instead of running a parallel attempt", async () => {
     repository.findShopShipment.mockResolvedValue(shipment({ status: "failed", tassiStatus: null }));
-    queueRepository.findQueuedPaidOrder.mockResolvedValue({ id: 3 });
-    queueRepository.removeIdlePaidOrder.mockResolvedValue(true);
+    queueRepository.removeIdlePaidOrder.mockResolvedValue("removed");
 
     expect((await retryShipment(ADMIN, SHOP, 7)).ok).toBe(true);
     expect(queue.queuePaidOrder).toHaveBeenCalledWith(SHOP, ORDER);

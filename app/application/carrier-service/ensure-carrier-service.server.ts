@@ -8,7 +8,7 @@
 import { shopifyAppUrl } from "../../infrastructure/config/env.server";
 import { DEFAULT_LOCALE, t, type Locale } from "../../i18n";
 import { createLogger } from "../../infrastructure/logging/logger.server";
-import { findShopSettings, saveShopSettings } from "../../infrastructure/persistence/shop-settings.repository.server";
+import { saveShopSettings, type ShopSettings } from "../../infrastructure/persistence/shop-settings.repository.server";
 import {
   createCarrierService,
   findCarrierServiceByName,
@@ -17,7 +17,7 @@ import {
 } from "../../infrastructure/shopify/carrier-service.gateway.server";
 import type { ShopifyAdmin } from "../../infrastructure/shopify/types";
 
-export type CarrierServiceResult = { ok: true; id: string } | { ok: false; message: string };
+type CarrierServiceResult = { ok: true; id: string } | { ok: false; message: string };
 
 const CARRIER_NAME = "Tassi";
 const CALLBACK_PATH = "/carrier-service";
@@ -25,8 +25,8 @@ const CALLBACK_PATH = "/carrier-service";
 const logger = createLogger("carrier-service");
 
 /** The URL Shopify calls to get the rates (see routes/carrier-service.tsx). */
-export function carrierCallbackUrl(): string {
-  return `${shopifyAppUrl().replace(/\/+$/, "")}${CALLBACK_PATH}`;
+function carrierCallbackUrl(): string {
+  return `${shopifyAppUrl()}${CALLBACK_PATH}`;
 }
 
 /**
@@ -38,9 +38,9 @@ export function carrierCallbackUrl(): string {
 export async function ensureCarrierService(
   admin: ShopifyAdmin,
   shop: string,
+  { carrierServiceId, carrierCallbackUrl: savedUrl }: Pick<ShopSettings, "carrierServiceId" | "carrierCallbackUrl">,
   locale: Locale = DEFAULT_LOCALE,
 ): Promise<CarrierServiceResult> {
-  const { carrierServiceId, carrierCallbackUrl: savedUrl } = await findShopSettings(shop);
   const callbackUrl = carrierCallbackUrl();
   if (carrierServiceId && savedUrl === callbackUrl) return { ok: true, id: carrierServiceId };
 

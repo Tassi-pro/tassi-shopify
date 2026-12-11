@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { QueuedPaidOrderRow } from "../../infrastructure/persistence/paid-order-queue.repository.server";
+import type { QueuedPaidOrder } from "@prisma/client";
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
 
 const queue = vi.hoisted(() => ({
@@ -33,7 +33,7 @@ const ORDER: ShopifyOrder = {
   line_items: [],
 };
 
-function queued(overrides: Partial<QueuedPaidOrderRow> = {}): QueuedPaidOrderRow {
+function queued(overrides: Partial<QueuedPaidOrder> = {}): QueuedPaidOrder {
   return {
     id: 3,
     shop: SHOP,
@@ -50,7 +50,7 @@ function queued(overrides: Partial<QueuedPaidOrderRow> = {}): QueuedPaidOrderRow
 }
 
 /** The queue holds these rows, claimed in order. */
-function queueHolds(...rows: QueuedPaidOrderRow[]) {
+function queueHolds(...rows: QueuedPaidOrder[]) {
   for (const row of rows) queue.claimNextPaidOrder.mockResolvedValueOnce(row);
   queue.claimNextPaidOrder.mockResolvedValue(null);
 }
