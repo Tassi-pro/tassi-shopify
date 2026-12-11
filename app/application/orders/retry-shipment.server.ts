@@ -8,11 +8,18 @@
  *
  * The order is read again from Shopify, so the fixes are taken into account, then shipped
  * like a newly paid order, with new idempotency keys.
+ *
+ * Never in parallel with the queue: an order still queued is requeued for now (or left to the
+ * worker that is shipping it), and a temporary failure hands the order over to the queue.
  */
 import { IdempotencyKey } from "@tassi/node";
 
 import { DEFAULT_LOCALE, t, type Locale, type MessageKey } from "../../i18n";
 import { createLogger, errorMessage } from "../../infrastructure/logging/logger.server";
+import {
+  findQueuedPaidOrder,
+  removeIdlePaidOrder,
+} from "../../infrastructure/persistence/paid-order-queue.repository.server";
 import {
   findShopShipment,
   startNewAttempt,
@@ -25,6 +32,7 @@ import type { ShopifyAdmin } from "../../infrastructure/shopify/types";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
 import { endedBeforePickup, isRetryable } from "../shipments/shipment-retry";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
+import { queuePaidOrder, wakePaidOrderQueue } from "./paid-order-queue.server";
 import { shipPaidOrder, type ShipPaidOrderOutcome } from "./ship-paid-order.server";
 
 export type RetryShipmentResult = { ok: boolean; message: string };
@@ -59,6 +67,14 @@ export async function retryShipment(
   const order = await fetchOrder(admin, shipment.shopifyOrderId);
   if (!order) return { ok: false, message: t(locale, "retry.order_gone") };
 
+  const queued = await findQueuedPaidOrder(shop, shipment.shopifyOrderId);
+  if (queued && !(await removeIdlePaidOrder(queued.id))) return { ok: true, message: t(locale, "retry.in_progress") };
+  if (queued) {
+    await queuePaidOrder(shop, order);
+    wakePaidOrderQueue();
+    return { ok: true, message: t(locale, "retry.queued") };
+  }
+
   if (endedBeforePickup(shipment)) {
     const released = await releaseEndedShipment(shop, shipment);
     if (!released) return outcomeResult("retry_later", locale);
@@ -68,6 +84,11 @@ export async function retryShipment(
   }
 
   const outcome = await shipPaidOrder(shop, order, (variantIds) => findHsCodes(admin, variantIds));
+  if (outcome === "retry_later") {
+    await queuePaidOrder(shop, order);
+    wakePaidOrderQueue();
+  }
+
   return outcomeResult(outcome, locale);
 }
 

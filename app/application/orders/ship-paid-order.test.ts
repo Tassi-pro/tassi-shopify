@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
-import { TassiApiError } from "@tassi/node";
+import { TassiApiError, TassiNetworkError } from "@tassi/node";
 
 const repository = vi.hoisted(() => ({
   findShipment: vi.fn(),
   recordShipment: vi.fn(),
   recordShipmentFailure: vi.fn(),
+  recordShipmentRetrying: vi.fn(),
 }));
 const client = vi.hoisted(() => ({
   shipments: { create: vi.fn(), confirm: vi.fn(), cancel: vi.fn() },
@@ -90,7 +91,7 @@ describe("paid order", () => {
     );
   });
 
-  it("records a failure through the guarded write, never over a confirmed shipment", async () => {
+  it("records a retrying state through the guarded write, never over a confirmed shipment", async () => {
     client.shipments.create.mockRejectedValue(
       TassiApiError.fromResponse(409, JSON.stringify({ message: "Request in progress" }), true),
     );
@@ -98,6 +99,37 @@ describe("paid order", () => {
     await shipPaidOrder(SHOP, ORDER);
 
     expect(repository.recordShipment).not.toHaveBeenCalled();
+    expect(repository.recordShipmentRetrying).toHaveBeenCalledTimes(1);
+  });
+
+  it("records a temporary failure as retrying, never as failed", async () => {
+    client.shipments.create.mockRejectedValue(new TassiNetworkError("timeout"));
+
+    expect(await shipPaidOrder(SHOP, ORDER)).toBe("retry_later");
+    expect(repository.recordShipmentRetrying).toHaveBeenCalledWith(
+      expect.objectContaining({ shopifyOrderId: "1001" }),
+      { error: "timeout" },
+    );
+    expect(repository.recordShipmentFailure).not.toHaveBeenCalled();
+  });
+
+  it("records a permanent failure as failed", async () => {
+    client.shipments.create.mockRejectedValue(
+      TassiApiError.fromResponse(422, JSON.stringify({ message: "Invalid address" })),
+    );
+
+    expect(await shipPaidOrder(SHOP, ORDER)).toBe("rejected");
     expect(repository.recordShipmentFailure).toHaveBeenCalledTimes(1);
+    expect(repository.recordShipmentRetrying).not.toHaveBeenCalled();
+  });
+
+  it("ends an order cancelled while it waited as cancelled, not failed", async () => {
+    expect(await shipPaidOrder(SHOP, { ...ORDER, cancelled_at: "2026-12-11T10:00:00Z" })).toBe("cancelled");
+    expect(client.shipments.create).not.toHaveBeenCalled();
+    expect(repository.recordShipment).toHaveBeenCalledWith(expect.objectContaining({ shopifyOrderId: "1001" }), {
+      status: "cancelled",
+      error: null,
+    });
+    expect(repository.recordShipmentFailure).not.toHaveBeenCalled();
   });
 });

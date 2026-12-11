@@ -15,9 +15,12 @@ import { findShopSettings, saveShopSettings } from "../../infrastructure/persist
 import type { ShopifyAdmin } from "../../infrastructure/shopify/types";
 import { isSecretApiKey, TassiApiError, TassiNetworkError } from "@tassi/node";
 
+import { createLogger } from "../../infrastructure/logging/logger.server";
 import { createTassiClient } from "../../infrastructure/tassi/client.server";
 import { ensureCarrierService } from "../carrier-service/ensure-carrier-service.server";
-import { ensureTassiWebhook, resetTassiWebhook } from "../tassi-webhook/tassi-webhook-endpoint.server";
+import { ensureTassiWebhook, removeTassiWebhook } from "../tassi-webhook/tassi-webhook-endpoint.server";
+
+const logger = createLogger("settings");
 
 export interface SettingsForm {
   /** Empty means "keep the saved key". */
@@ -46,10 +49,10 @@ export async function updateShopSettings(
   const verification = await verifyWithTassi(apiKey, form, locale);
   if (!verification.ok) return verification;
 
-  // The old webhook endpoint belongs to the other Tassi account.
+  // The old webhook endpoint belongs to the other Tassi account: delete it with the old credentials, before they are replaced.
   const accountChanged =
     (newApiKey !== "" && newApiKey !== previous.apiKey) || form.environment !== previous.environment;
-  if (accountChanged) await resetTassiWebhook(shop);
+  if (accountChanged) await removeTassiWebhook(shop);
 
   await saveShopSettings(shop, {
     ...(newApiKey ? { apiKey: newApiKey } : {}),
@@ -58,15 +61,28 @@ export async function updateShopSettings(
     fallbackRateCents: fallbackRateCents(form),
   });
 
-  const carrier = await ensureCarrierService(admin, shop, locale);
+  const carrierWarning = await carrierServiceWarning(admin, shop, locale);
   const webhookWarning = await ensureTassiWebhook(shop, locale);
   const warnings = [
     ...verification.warnings,
-    ...(carrier.ok ? [] : [carrier.message]),
+    ...(carrierWarning ? [carrierWarning] : []),
     ...(webhookWarning ? [webhookWarning] : []),
   ];
 
   return { ok: true, warnings };
+}
+
+/** The settings are already saved: a Shopify failure becomes a warning, not a crash. */
+async function carrierServiceWarning(admin: ShopifyAdmin, shop: string, locale: Locale): Promise<string | null> {
+  try {
+    const carrier = await ensureCarrierService(admin, shop, locale);
+
+    return carrier.ok ? null : carrier.message;
+  } catch (error) {
+    logger.warn(`${shop}: carrier service not updated:`, error);
+
+    return t(locale, "settings.warning.carrier_unreachable");
+  }
 }
 
 function formErrors(apiKey: string | null, form: SettingsForm, locale: Locale): string[] {

@@ -40,7 +40,11 @@ export async function quoteCheckoutRates(shop: string, request: ShopifyRateReque
     logger.info(`${shop}: no Tassi rate (${mapped.skip})`);
     return [];
   }
-  logger.info(`${shop}: sent to Tassi:`, JSON.stringify(mapped.params));
+  // No customer data in the logs: only what helps to debug a rate request.
+  logger.info(
+    `${shop}: rates requested for ${mapped.params.destination.country_code}, ` +
+      `${request.rate.items?.length ?? 0} item(s), ${mapped.params.package.weight} kg`,
+  );
 
   try {
     const tassiRates = await fetchRatesWithCache(shop, tassi, mapped.params);

@@ -1,8 +1,8 @@
 /**
  * Use case: a Shopify order has been paid → create and confirm its Tassi shipment.
  *
- * Shopify may deliver the same event several times, and retries it when the app
- * answers with an error. Idempotency keys guarantee no duplicate is ever created.
+ * The same order may be attempted several times (queue retries, merchant retry).
+ * Idempotency keys guarantee no duplicate is ever created.
  * A merchant retry (after fixing the order) starts a new attempt, with new keys.
  */
 import { IdempotencyKey, Shipments, type CreateShipmentParams, type TassiClient } from "@tassi/node";
@@ -12,6 +12,7 @@ import {
   findShipment,
   recordShipment,
   recordShipmentFailure,
+  recordShipmentRetrying,
   type OrderRef,
 } from "../../infrastructure/persistence/shipment.repository.server";
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
@@ -30,7 +31,7 @@ import { SHOPIFY_WEBHOOK_TUNING } from "./webhook-tuning";
  * - not_tassi / already_shipped / cancelled: nothing to do.
  * - shipped: the shipment is confirmed.
  * - rejected: definitive failure, recorded for the merchant.
- * - retry_later: transient failure (network, Tassi unavailable): Shopify should resend the event.
+ * - retry_later: transient failure (network, Tassi unavailable): recorded as pending, the queue tries again.
  */
 export type ShipPaidOrderOutcome =
   "not_tassi" | "already_shipped" | "cancelled" | "shipped" | "rejected" | "retry_later";
@@ -58,12 +59,6 @@ export async function shipPaidOrder(
   const optionType = tassiOptionFromOrder(order);
   if (!optionType) return "not_tassi";
 
-  // A resent event for an order cancelled in the meantime: shipping it would hold funds for nothing.
-  if (order.cancelled_at) {
-    logger.info(`${shop}: ${order.name} cancelled, no shipment created`);
-    return "cancelled";
-  }
-
   const ref: OrderRef = { shop, shopifyOrderId: String(order.id), orderName: order.name, optionType };
 
   const existing = await findShipment(shop, ref.shopifyOrderId);
@@ -74,16 +69,28 @@ export async function shipPaidOrder(
     return existing.status === "cancelled" ? "cancelled" : "already_shipped";
   }
 
+  // An order cancelled in the meantime: shipping it would hold funds for nothing.
+  if (order.cancelled_at) {
+    await recordShipment(ref, { status: "cancelled", error: null });
+    logger.info(`${shop}: ${order.name} cancelled, no shipment created`);
+    return "cancelled";
+  }
+
   try {
     return await createAndConfirmShipment({ ref, order, number: existing?.attempt ?? 1, findHsCodes, tuning });
   } catch (error) {
     const message = errorMessage(error);
     const temporary = isTemporaryTassiFailure(error);
 
-    await recordShipmentFailure(ref, { error: message });
     logger.warn(`${shop}: ${order.name}: ${temporary ? "temporary" : "permanent"} failure: ${message}`);
 
-    return temporary ? "retry_later" : "rejected";
+    if (temporary) {
+      await recordShipmentRetrying(ref, { error: message });
+      return "retry_later";
+    }
+    await recordShipmentFailure(ref, { error: message });
+
+    return "rejected";
   }
 }
 

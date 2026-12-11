@@ -15,6 +15,7 @@ import {
 } from "../../infrastructure/persistence/paid-order-queue.repository.server";
 import {
   findShipment,
+  recordShipment,
   recordShipmentCancelled,
   recordShipmentError,
   type ShipmentRow,
@@ -22,6 +23,7 @@ import {
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
+import { tassiOptionFromOrder } from "./order-shipment.mapper";
 import { SHOPIFY_WEBHOOK_TUNING } from "./webhook-tuning";
 
 const CANCEL_REASON = "Order cancelled in Shopify";
@@ -50,6 +52,15 @@ export async function cancelOrderShipment(shop: string, order: ShopifyOrder): Pr
   }
 
   const shipment = await findShipment(shop, String(order.id));
+
+  // Never shipped (queued, or waiting for a retry): the order ends as cancelled, not failed.
+  if (shipment?.status === "pending") await recordShipmentCancelled(shipment.id);
+  const optionType = tassiOptionFromOrder(order);
+  if (!shipment && queued && optionType) {
+    const ref = { shop, shopifyOrderId: String(order.id), orderName: order.name, optionType };
+    await recordShipment(ref, { status: "cancelled" });
+  }
+
   if (!shipment || shipment.status !== "confirmed" || shipment.tassiShipmentId === null) {
     return "nothing_to_cancel";
   }

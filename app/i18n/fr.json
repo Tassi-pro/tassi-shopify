@@ -31,6 +31,7 @@
   "bucket.cancelled": "Annulées",
 
   "badge.failed": "Échec de création",
+  "badge.retrying": "Nouvel essai automatique",
   "badge.cancelled": "Annulée",
   "badge.confirmed": "Confirmée",
 
@@ -73,12 +74,14 @@
   "retry.shipped": "L'expédition est créée et confirmée chez Tassi.",
   "retry.already_shipped": "Cette commande est déjà expédiée avec Tassi.",
   "retry.rejected": "Tassi refuse encore l'expédition : la raison est indiquée sous la commande.",
-  "retry.retry_later": "Tassi est indisponible pour le moment. Réessayez dans quelques minutes.",
+  "retry.retry_later": "Tassi est indisponible pour le moment. L'application réessaiera automatiquement.",
   "retry.cancelled": "La commande a été annulée dans Shopify : rien n'a été expédié.",
   "retry.not_tassi": "La commande n'utilise plus un mode de livraison Tassi.",
   "retry.not_found": "Expédition introuvable.",
   "retry.not_retryable": "Cette expédition n'est pas à relancer.",
   "retry.order_gone": "La commande n'existe plus dans Shopify.",
+  "retry.queued": "L'expédition est en file d'attente et sera créée dans quelques secondes.",
+  "retry.in_progress": "Cette expédition est en cours de création. Actualisez la page dans un instant.",
 
   "label.title": "Étiquette",
   "label.title_order": "Étiquette de la commande {order}",
@@ -94,6 +97,7 @@
   "label.reason.ended": "Cette expédition a pris fin avant l'enlèvement. Relancez-la depuis la page Expéditions.",
   "label.reason.cancelled": "L'expédition a été annulée.",
   "label.reason.failed": "Tassi n'a pas créé cette expédition.",
+  "label.reason.pending": "Tassi n'a pas encore créé cette expédition. L'application réessaie automatiquement.",
   "label.reason.unknown": "Cette expédition n'existe pas chez Tassi.",
 
   "settings.title": "Réglages Tassi",
@@ -144,6 +148,7 @@
   "settings.warning.pickup_no_gps": "Ce point de collecte n'a pas de coordonnées GPS : Tassi devine sa position à partir de l'adresse, ce qui peut être faux. Renseignez-les dans votre tableau de bord Tassi.",
   "settings.warning.pickup_not_serviceable": "Tassi indique que ce point de collecte n'est pas desservi pour le moment.",
   "settings.warning.carrier_plan": "Shopify n'a pas activé le calcul des frais de port Tassi au paiement. Cette fonction demande le forfait Shopify Grow ou supérieur, ou l'option « Carrier Service » ajoutée à votre forfait. Réponse de Shopify : {reason}",
+  "settings.warning.carrier_unreachable": "Vos paramètres sont enregistrés, mais Shopify n'a pas pu être joint pour activer les tarifs Tassi au paiement. Enregistrez à nouveau dans un instant.",
   "settings.warning.webhook": "Le suivi automatique des colis n'a pas pu être activé. Réessayez en enregistrant à nouveau les réglages.",
 
   "rates.express": "Tassi Express",

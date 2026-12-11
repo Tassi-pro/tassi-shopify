@@ -29,11 +29,6 @@ export function tassiWebhookUrl(shop: string): string {
   return `${shopifyAppUrl().replace(/\/+$/, "")}/webhooks/tassi/${encodeURIComponent(shop)}`;
 }
 
-/** To call when the API key or the environment changes: the old endpoint belongs to the other account. */
-export async function resetTassiWebhook(shop: string): Promise<void> {
-  await clearTassiWebhook(shop);
-}
-
 /**
  * Does nothing when the registered URL is already the right one.
  * Returns a message for the merchant on failure, null otherwise. Never throws.
@@ -59,8 +54,9 @@ export async function ensureTassiWebhook(shop: string, locale: Locale = DEFAULT_
 }
 
 /**
- * Uninstall: deletes the endpoint on Tassi so it stops sending events.
- * Never throws: uninstalling must succeed even when Tassi cannot be reached.
+ * Deletes the endpoint on Tassi, with the credentials saved now, so it stops sending events.
+ * To call on uninstall, and before the API key or the environment changes: the endpoint belongs to the old account.
+ * Never throws: it must not block, even when Tassi cannot be reached.
  */
 export async function removeTassiWebhook(shop: string): Promise<void> {
   const { tassiWebhook } = await findShopSettings(shop);
