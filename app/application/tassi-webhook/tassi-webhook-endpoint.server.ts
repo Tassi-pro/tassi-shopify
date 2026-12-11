@@ -9,15 +9,13 @@ import {
   clearTassiWebhook,
   findShopSettings,
   saveShopSettings,
+  type ShopSettings,
   type TassiWebhookRegistration,
 } from "../../infrastructure/persistence/shop-settings.repository.server";
-import type { TassiClient } from "@tassi/node";
+import { ALL_EVENTS, TassiNotFoundError, type TassiClient } from "@tassi/node";
 
 import type { TassiClientTuning } from "../../infrastructure/tassi/client.server";
-import { isTassiNotFound } from "../../infrastructure/tassi/errors";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
-
-const ALL_EVENTS = ["*"];
 
 /** Uninstall must finish within Shopify's webhook delay, even when Tassi is slow. */
 const UNINSTALL_TUNING: TassiClientTuning = { timeoutMs: 4000, maxRetries: 1 };
@@ -25,16 +23,19 @@ const UNINSTALL_TUNING: TassiClientTuning = { timeoutMs: 4000, maxRetries: 1 };
 const logger = createLogger("tassi-webhook");
 
 /** https://<app>/webhooks/tassi/<shop>.myshopify.com (see routes/webhooks.tassi.$shop.tsx). */
-export function tassiWebhookUrl(shop: string): string {
-  return `${shopifyAppUrl().replace(/\/+$/, "")}/webhooks/tassi/${encodeURIComponent(shop)}`;
+function tassiWebhookUrl(shop: string): string {
+  return `${shopifyAppUrl()}/webhooks/tassi/${encodeURIComponent(shop)}`;
 }
 
 /**
  * Does nothing when the registered URL is already the right one.
  * Returns a message for the merchant on failure, null otherwise. Never throws.
  */
-export async function ensureTassiWebhook(shop: string, locale: Locale = DEFAULT_LOCALE): Promise<string | null> {
-  const { apiKey, tassiWebhook } = await findShopSettings(shop);
+export async function ensureTassiWebhook(
+  shop: string,
+  { apiKey, tassiWebhook }: Pick<ShopSettings, "apiKey" | "tassiWebhook">,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<string | null> {
   if (!apiKey) return null;
 
   const url = tassiWebhookUrl(shop);
@@ -68,7 +69,7 @@ export async function removeTassiWebhook(shop: string): Promise<void> {
     logger.info(`${shop}: Tassi endpoint ${tassiWebhook.id} deleted`);
   } catch (error) {
     // 404: already deleted. Any other error: carry on, Tassi disables the endpoint after 3 days of failures.
-    if (!isTassiNotFound(error)) logger.warn(`${shop}: could not delete the endpoint:`, error);
+    if (!(error instanceof TassiNotFoundError)) logger.warn(`${shop}: could not delete the endpoint:`, error);
   }
 
   await clearTassiWebhook(shop);
@@ -87,7 +88,7 @@ async function moveEndpoint(
   try {
     await client.webhookEndpoints.update(endpoint.id, { url, status: "enabled" });
   } catch (error) {
-    if (isTassiNotFound(error)) return false;
+    if (error instanceof TassiNotFoundError) return false;
     throw error;
   }
 

@@ -16,19 +16,17 @@ import { IdempotencyKey } from "@tassi/node";
 
 import { DEFAULT_LOCALE, t, type Locale, type MessageKey } from "../../i18n";
 import { createLogger, errorMessage } from "../../infrastructure/logging/logger.server";
-import {
-  findQueuedPaidOrder,
-  removeIdlePaidOrder,
-} from "../../infrastructure/persistence/paid-order-queue.repository.server";
+import { removeIdlePaidOrder } from "../../infrastructure/persistence/paid-order-queue.repository.server";
 import {
   findShopShipment,
   startNewAttempt,
   startOverWithNewShipment,
-  type ShipmentRow,
 } from "../../infrastructure/persistence/shipment.repository.server";
 import { fetchOrder } from "../../infrastructure/shopify/order.gateway.server";
 import { findHsCodes } from "../../infrastructure/shopify/product-customs.gateway.server";
+import type { TassiShipment } from "@prisma/client";
 import type { ShopifyAdmin } from "../../infrastructure/shopify/types";
+import type { TassiClientTuning } from "../../infrastructure/tassi/client.server";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
 import { endedBeforePickup, isRetryable } from "../shipments/shipment-retry";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
@@ -52,6 +50,9 @@ function outcomeResult(outcome: ShipPaidOrderOutcome, locale: Locale): RetryShip
   return { ok, message: t(locale, key) };
 }
 
+/** The merchant waits for the answer: one quick retry at most. */
+const RETRY_TUNING: TassiClientTuning = { timeoutMs: 4000, maxRetries: 1 };
+
 const logger = createLogger("orders/retry");
 
 export async function retryShipment(
@@ -67,9 +68,9 @@ export async function retryShipment(
   const order = await fetchOrder(admin, shipment.shopifyOrderId);
   if (!order) return { ok: false, message: t(locale, "retry.order_gone") };
 
-  const queued = await findQueuedPaidOrder(shop, shipment.shopifyOrderId);
-  if (queued && !(await removeIdlePaidOrder(queued.id))) return { ok: true, message: t(locale, "retry.in_progress") };
-  if (queued) {
+  const queue = await removeIdlePaidOrder(shop, shipment.shopifyOrderId);
+  if (queue === "locked") return { ok: true, message: t(locale, "retry.in_progress") };
+  if (queue === "removed") {
     await queuePaidOrder(shop, order);
     wakePaidOrderQueue();
     return { ok: true, message: t(locale, "retry.queued") };
@@ -83,7 +84,7 @@ export async function retryShipment(
     await startNewAttempt(shipment.id);
   }
 
-  const outcome = await shipPaidOrder(shop, order, (variantIds) => findHsCodes(admin, variantIds));
+  const outcome = await shipPaidOrder(shop, order, (variantIds) => findHsCodes(admin, variantIds), RETRY_TUNING);
   if (outcome === "retry_later") {
     await queuePaidOrder(shop, order);
     wakePaidOrderQueue();
@@ -96,7 +97,7 @@ export async function retryShipment(
  * Cancels the ended shipment on Tassi so its funds are released before a new one is paid.
  * A refusal means there is nothing left to cancel; only a transient failure stops the retry.
  */
-async function releaseEndedShipment(shop: string, shipment: ShipmentRow): Promise<boolean> {
+async function releaseEndedShipment(shop: string, shipment: TassiShipment): Promise<boolean> {
   if (shipment.tassiStatus === "cancelled" || shipment.tassiShipmentId === null) return true;
 
   try {

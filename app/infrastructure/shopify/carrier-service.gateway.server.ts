@@ -13,8 +13,6 @@ interface MutationPayload {
   userErrors: UserError[];
 }
 
-const UNKNOWN_REASON = "raison inconnue";
-
 const LIST_QUERY = `#graphql
   query TassiCarrierServices {
     carrierServices(first: 50) {
@@ -85,5 +83,5 @@ function readMutationResult(payload: MutationPayload): CarrierServiceMutationRes
     return { ok: true, id: payload.carrierService.id };
   }
 
-  return { ok: false, reason: joinMessages(payload.userErrors) || UNKNOWN_REASON };
+  return { ok: false, reason: joinMessages(payload.userErrors) || "unknown reason" };
 }

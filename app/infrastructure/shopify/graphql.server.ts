@@ -12,17 +12,6 @@ export interface UserError {
   message: string;
 }
 
-/** Shopify answered, but refused the mutation (userErrors). */
-export class ShopifyUserError extends Error {
-  constructor(
-    operation: string,
-    readonly userErrors: UserError[],
-  ) {
-    super(`${operation} refused by Shopify: ${joinMessages(userErrors)}`);
-    this.name = "ShopifyUserError";
-  }
-}
-
 const OPERATION_NAME_PATTERN = /(?:query|mutation)\s+(\w+)/;
 
 export async function shopifyGraphql<T>(
@@ -45,9 +34,10 @@ export async function shopifyGraphql<T>(
   return json.data;
 }
 
-/** Throws a ShopifyUserError when the mutation returned userErrors. */
+/** Throws when the mutation returned userErrors: Shopify answered, but refused it. */
 export function assertNoUserErrors(operation: string, userErrors: UserError[] | undefined): void {
-  if (userErrors && userErrors.length > 0) throw new ShopifyUserError(operation, userErrors);
+  if (userErrors && userErrors.length > 0)
+    throw new Error(`${operation} refused by Shopify: ${joinMessages(userErrors)}`);
 }
 
 export function joinMessages(errors: Array<{ message: string }>): string {

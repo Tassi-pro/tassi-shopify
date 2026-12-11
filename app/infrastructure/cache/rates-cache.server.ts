@@ -45,7 +45,11 @@ export function getCachedRates(key: string, now = Date.now()): RatesResponse | u
 }
 
 export function setCachedRates(key: string, value: RatesResponse, now = Date.now()): void {
-  if (cache.size >= MAX_ENTRIES) evictOldestEntry();
+  if (cache.size >= MAX_ENTRIES) {
+    // A Map keeps insertion order, so the first key is the oldest one.
+    const oldest = cache.keys().next().value;
+    if (oldest !== undefined) cache.delete(oldest);
+  }
 
   cache.set(key, { expiresAt: now + TTL_MS, value });
 }
@@ -53,10 +57,4 @@ export function setCachedRates(key: string, value: RatesResponse, now = Date.now
 /** For tests. */
 export function clearRatesCache(): void {
   cache.clear();
-}
-
-function evictOldestEntry(): void {
-  // A Map keeps insertion order, so the first key is the oldest one.
-  const oldest = cache.keys().next().value;
-  if (oldest !== undefined) cache.delete(oldest);
 }

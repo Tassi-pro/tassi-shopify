@@ -1,20 +1,18 @@
 /**
  * Translation between the Shopify Carrier Service format and the Tassi rates format.
  */
-import { DEFAULT_LOCALE, hasMessage, resolveLocale, t, type Locale } from "../../i18n";
+import { DEFAULT_LOCALE, hasMessage, t, type Locale } from "../../i18n";
 import { toServiceCode } from "../../domain/delivery-option";
-import { toCents } from "../../domain/money";
 import { joinNonBlank } from "../../domain/text";
 import { gramsToParcelKg, totalShippableGrams } from "../../domain/weight";
 import type { ShopifyRate, ShopifyRateRequest } from "../../infrastructure/shopify/types";
-import type { Rate, RatesParams } from "@tassi/node";
+import { Amount, Currency, OptionType, type Rate, type RatesParams } from "@tassi/node";
 
-const TASSI_CURRENCY = "EUR";
-const FALLBACK_OPTION = "standard";
+const FALLBACK_OPTION = OptionType.STANDARD;
 /** Shopify shows a delivery window: from the Tassi estimate to a couple of days later. */
 const DELIVERY_WINDOW_EXTRA_DAYS = 2;
 
-export type RatesRequestMapping = { params: RatesParams } | { skip: string };
+type RatesRequestMapping = { params: RatesParams } | { skip: string };
 
 // ─── Shopify → Tassi ────────────────────────────────────────────────────────
 
@@ -25,7 +23,7 @@ export type RatesRequestMapping = { params: RatesParams } | { skip: string };
 export function shopifyRequestToTassi(request: ShopifyRateRequest, pickupPointId: number): RatesRequestMapping {
   const { rate } = request;
 
-  if (rate.currency?.toUpperCase() !== TASSI_CURRENCY) {
+  if (rate.currency?.toUpperCase() !== Currency.EUR) {
     return { skip: `currency ${rate.currency}: Tassi only bills in euros` };
   }
   const country = rate.destination?.country?.toUpperCase();
@@ -66,30 +64,35 @@ export function tassiRatesToShopify(
   locale: Locale = DEFAULT_LOCALE,
 ): ShopifyRate[] {
   return rates.flatMap((rate) => {
-    const cents = safeToCents(rate.total_price);
-    // Unreadable price: the option is hidden rather than shown with a wrong price.
-    if (cents === null) return [];
+    let cents: number;
+    try {
+      cents = Amount.toCents(rate.total_price);
+    } catch {
+      // Unreadable price: the option is hidden rather than shown with a wrong price.
+      return [];
+    }
 
-    return [toShopifyRate(rate, cents, now, locale)];
+    const label = rateLabel(rate.option_type, locale);
+    const days = typeof rate.estimated_days === "number" && rate.estimated_days > 0 ? rate.estimated_days : null;
+
+    return [
+      {
+        service_name: label.name,
+        service_code: toServiceCode(rate.option_type),
+        total_price: String(cents),
+        currency: Currency.EUR,
+        description: days
+          ? `${label.description} · ${t(locale, days > 1 ? "rates.days_other" : "rates.days_one", { count: days })}`
+          : label.description,
+        ...(days
+          ? {
+              min_delivery_date: addDays(now, days),
+              max_delivery_date: addDays(now, days + DELIVERY_WINDOW_EXTRA_DAYS),
+            }
+          : {}),
+      },
+    ];
   });
-}
-
-function toShopifyRate(rate: Rate, cents: number, now: Date, locale: Locale): ShopifyRate {
-  const label = rateLabel(rate.option_type, locale);
-  const days = estimatedDays(rate);
-
-  return {
-    service_name: label.name,
-    service_code: toServiceCode(rate.option_type),
-    total_price: String(cents),
-    currency: TASSI_CURRENCY,
-    description: days
-      ? `${label.description} · ${t(locale, days > 1 ? "rates.days_other" : "rates.days_one", { count: days })}`
-      : label.description,
-    ...(days
-      ? { min_delivery_date: addDays(now, days), max_delivery_date: addDays(now, days + DELIVERY_WINDOW_EXTRA_DAYS) }
-      : {}),
-  };
 }
 
 function rateLabel(optionType: string, locale: Locale): { name: string; description: string } {
@@ -99,11 +102,6 @@ function rateLabel(optionType: string, locale: Locale): { name: string; descript
   return hasMessage(nameKey) && hasMessage(descriptionKey)
     ? { name: t(locale, nameKey), description: t(locale, descriptionKey) }
     : { name: `Tassi ${optionType}`, description: "" };
-}
-
-/** The locale Shopify sends with the rate request ("fr", "fr-FR"…), English when absent or unsupported. */
-export function rateRequestLocale(request: ShopifyRateRequest): Locale {
-  return resolveLocale(request.rate.locale);
 }
 
 /**
@@ -116,21 +114,9 @@ export function fallbackShopifyRate(cents: number, locale: Locale = DEFAULT_LOCA
     service_name: t(locale, "rates.fallback.name"),
     service_code: toServiceCode(FALLBACK_OPTION),
     total_price: String(cents),
-    currency: TASSI_CURRENCY,
+    currency: Currency.EUR,
     description: t(locale, "rates.fallback.description"),
   };
-}
-
-function safeToCents(amount: string): number | null {
-  try {
-    return toCents(amount);
-  } catch {
-    return null;
-  }
-}
-
-function estimatedDays(rate: Rate): number | null {
-  return typeof rate.estimated_days === "number" && rate.estimated_days > 0 ? rate.estimated_days : null;
 }
 
 /** Date `days` days after `from`, as "YYYY-MM-DD" (UTC). */

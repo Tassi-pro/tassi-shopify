@@ -4,7 +4,7 @@
 import { DEFAULT_LOCALE, t, type Locale } from "../../i18n";
 import { isDelivered, isProblem, packageStatusLabel } from "../../domain/package-status";
 
-export type BadgeTone = "success" | "critical" | "warning" | "info" | "neutral";
+type BadgeTone = "success" | "critical" | "warning" | "info" | "neutral";
 
 export interface ShipmentBadge {
   label: string;

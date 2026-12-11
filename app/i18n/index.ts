@@ -5,7 +5,7 @@
 import en from "./en.json";
 import fr from "./fr.json";
 
-export const LOCALES = ["en", "fr"] as const;
+const LOCALES = ["en", "fr"] as const;
 export type Locale = (typeof LOCALES)[number];
 export const DEFAULT_LOCALE: Locale = "en";
 

@@ -2,12 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import fr from "../../i18n/fr.json";
 import type { ShopifyRateRequest } from "../../infrastructure/shopify/types";
-import {
-  fallbackShopifyRate,
-  rateRequestLocale,
-  shopifyRequestToTassi,
-  tassiRatesToShopify,
-} from "./checkout-rates.mapper";
+import { fallbackShopifyRate, shopifyRequestToTassi, tassiRatesToShopify } from "./checkout-rates.mapper";
 
 // Request in the Shopify format (same structure as the example in the documentation).
 const REQUEST: ShopifyRateRequest = {
@@ -106,15 +101,5 @@ describe("fallbackShopifyRate", () => {
   it("names the rate in the requested locale, English by default", () => {
     expect(fallbackShopifyRate(550).service_name).toBe("Tassi delivery");
     expect(fallbackShopifyRate(550, "fr").service_name).toBe(fr["rates.fallback.name"]);
-  });
-});
-
-describe("rateRequestLocale", () => {
-  const request = (locale?: string) => ({ rate: { destination: {}, items: [], currency: "EUR", locale } });
-
-  it("reads the locale of the Shopify rate request", () => {
-    expect(rateRequestLocale(request("fr-FR"))).toBe("fr");
-    expect(rateRequestLocale(request("en"))).toBe("en");
-    expect(rateRequestLocale(request())).toBe("en");
   });
 });

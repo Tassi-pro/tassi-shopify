@@ -7,13 +7,15 @@
  * 4. Enable the Tassi rates at checkout (and detect an ineligible Shopify plan).
  * 5. Register the webhook that brings the package statuses back from Tassi.
  */
-import { parseAmountInput } from "../../domain/money";
 import { DEFAULT_LOCALE, t, type Locale } from "../../i18n";
-import type { TassiEnvironment } from "../../domain/tassi-environment";
 import { isProductionAllowed } from "../../infrastructure/config/env.server";
-import { findShopSettings, saveShopSettings } from "../../infrastructure/persistence/shop-settings.repository.server";
+import {
+  findShopSettings,
+  saveShopSettings,
+  type ShopSettings,
+} from "../../infrastructure/persistence/shop-settings.repository.server";
 import type { ShopifyAdmin } from "../../infrastructure/shopify/types";
-import { isSecretApiKey, TassiApiError, TassiNetworkError } from "@tassi/node";
+import { Amount, Environment, isSecretApiKey, TassiApiError, TassiNetworkError } from "@tassi/node";
 
 import { createLogger } from "../../infrastructure/logging/logger.server";
 import { createTassiClient } from "../../infrastructure/tassi/client.server";
@@ -26,7 +28,7 @@ export interface SettingsForm {
   /** Empty means "keep the saved key". */
   apiKey: string;
   pickupPointId: number;
-  environment: TassiEnvironment;
+  environment: Environment;
   /** Fallback checkout rate as typed by the merchant. Empty means "none". */
   fallbackRate: string;
 }
@@ -43,7 +45,8 @@ export async function updateShopSettings(
   const previous = await findShopSettings(shop);
   const apiKey = newApiKey || previous.apiKey;
 
-  const errors = formErrors(apiKey, form, locale);
+  const fallbackRateCents = form.fallbackRate.trim() === "" ? null : parseAmountInput(form.fallbackRate);
+  const errors = formErrors(apiKey, form, fallbackRateCents, locale);
   if (errors.length > 0 || !apiKey) return { ok: false, errors };
 
   const verification = await verifyWithTassi(apiKey, form, locale);
@@ -58,11 +61,12 @@ export async function updateShopSettings(
     ...(newApiKey ? { apiKey: newApiKey } : {}),
     pickupPointId: form.pickupPointId,
     environment: form.environment,
-    fallbackRateCents: fallbackRateCents(form),
+    fallbackRateCents,
   });
 
-  const carrierWarning = await carrierServiceWarning(admin, shop, locale);
-  const webhookWarning = await ensureTassiWebhook(shop, locale);
+  const saved = await findShopSettings(shop);
+  const carrierWarning = await carrierServiceWarning(admin, shop, saved, locale);
+  const webhookWarning = await ensureTassiWebhook(shop, saved, locale);
   const warnings = [
     ...verification.warnings,
     ...(carrierWarning ? [carrierWarning] : []),
@@ -73,9 +77,14 @@ export async function updateShopSettings(
 }
 
 /** The settings are already saved: a Shopify failure becomes a warning, not a crash. */
-async function carrierServiceWarning(admin: ShopifyAdmin, shop: string, locale: Locale): Promise<string | null> {
+async function carrierServiceWarning(
+  admin: ShopifyAdmin,
+  shop: string,
+  settings: ShopSettings,
+  locale: Locale,
+): Promise<string | null> {
   try {
-    const carrier = await ensureCarrierService(admin, shop, locale);
+    const carrier = await ensureCarrierService(admin, shop, settings, locale);
 
     return carrier.ok ? null : carrier.message;
   } catch (error) {
@@ -85,7 +94,12 @@ async function carrierServiceWarning(admin: ShopifyAdmin, shop: string, locale: 
   }
 }
 
-function formErrors(apiKey: string | null, form: SettingsForm, locale: Locale): string[] {
+function formErrors(
+  apiKey: string | null,
+  form: SettingsForm,
+  fallbackRateCents: number | null,
+  locale: Locale,
+): string[] {
   const errors: string[] = [];
 
   if (!apiKey) errors.push(t(locale, "settings.error.api_key_required"));
@@ -94,19 +108,29 @@ function formErrors(apiKey: string | null, form: SettingsForm, locale: Locale): 
   if (!Number.isInteger(form.pickupPointId) || form.pickupPointId <= 0) {
     errors.push(t(locale, "settings.error.pickup_not_number"));
   }
-  if (form.fallbackRate.trim() !== "" && fallbackRateCents(form) === null) {
+  if (form.fallbackRate.trim() !== "" && fallbackRateCents === null) {
     errors.push(t(locale, "settings.error.fallback_invalid"));
   }
-  if (form.environment === "production" && !isProductionAllowed()) {
+  if (form.environment === Environment.PRODUCTION && !isProductionAllowed()) {
     errors.push(t(locale, "settings.error.production_unavailable"));
   }
 
   return errors;
 }
 
-/** Empty field: no fallback rate. */
-function fallbackRateCents(form: SettingsForm): number | null {
-  return form.fallbackRate.trim() === "" ? null : parseAmountInput(form.fallbackRate);
+/**
+ * Amount typed by a merchant ("5", "5.5", "5,50") → cents.
+ * null when it is not a positive amount with at most two decimals.
+ */
+function parseAmountInput(text: string): number | null {
+  const normalized = text.trim().replace(",", ".");
+  if (normalized === "" || normalized.startsWith("-")) return null;
+
+  try {
+    return Amount.toCents(normalized);
+  } catch {
+    return null;
+  }
 }
 
 /** Loads the pickup point with the given key: proves both are valid, and returns warnings about the point. */

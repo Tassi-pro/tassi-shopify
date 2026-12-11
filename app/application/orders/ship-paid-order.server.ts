@@ -25,7 +25,6 @@ import {
   shippedVariantIds,
   tassiOptionFromOrder,
 } from "./order-shipment.mapper";
-import { SHOPIFY_WEBHOOK_TUNING } from "./webhook-tuning";
 
 /**
  * - not_tassi / already_shipped / cancelled: nothing to do.
@@ -36,25 +35,16 @@ import { SHOPIFY_WEBHOOK_TUNING } from "./webhook-tuning";
 export type ShipPaidOrderOutcome =
   "not_tassi" | "already_shipped" | "cancelled" | "shipped" | "rejected" | "retry_later";
 
-/** Reads the HS code of product variants in Shopify. Optional: without it, no HS code is sent. */
+/** Reads the HS code of product variants in Shopify. */
 export type HsCodeLookup = (variantIds: string[]) => Promise<Map<string, string>>;
-
-interface Attempt {
-  ref: OrderRef;
-  order: ShopifyOrder;
-  /** Creation attempt: part of the idempotency keys. */
-  number: number;
-  findHsCodes?: HsCodeLookup;
-  tuning: TassiClientTuning;
-}
 
 const logger = createLogger("orders/paid");
 
 export async function shipPaidOrder(
   shop: string,
   order: ShopifyOrder,
-  findHsCodes?: HsCodeLookup,
-  tuning: TassiClientTuning = SHOPIFY_WEBHOOK_TUNING,
+  findHsCodes: HsCodeLookup,
+  tuning: TassiClientTuning,
 ): Promise<ShipPaidOrderOutcome> {
   const optionType = tassiOptionFromOrder(order);
   if (!optionType) return "not_tassi";
@@ -77,7 +67,7 @@ export async function shipPaidOrder(
   }
 
   try {
-    return await createAndConfirmShipment({ ref, order, number: existing?.attempt ?? 1, findHsCodes, tuning });
+    return await createAndConfirmShipment(ref, order, existing?.attempt ?? 1, findHsCodes, tuning);
   } catch (error) {
     const message = errorMessage(error);
     const temporary = isTemporaryTassiFailure(error);
@@ -94,21 +84,29 @@ export async function shipPaidOrder(
   }
 }
 
-async function createAndConfirmShipment(attempt: Attempt): Promise<ShipPaidOrderOutcome> {
-  const { ref, order, number, tuning } = attempt;
+/** number: the creation attempt, part of the idempotency keys. */
+async function createAndConfirmShipment(
+  ref: OrderRef,
+  order: ShopifyOrder,
+  number: number,
+  findHsCodes: HsCodeLookup,
+  tuning: TassiClientTuning,
+): Promise<ShipPaidOrderOutcome> {
   const { shop, shopifyOrderId, optionType } = ref;
   const { client, pickupPointId } = await tassiContextForShop(shop, tuning);
 
-  const hsCodes = await loadHsCodes(attempt);
+  const hsCodes = await loadHsCodes(ref, order, findHsCodes);
   const mapped = orderToShipmentParams(order, pickupPointId, hsCodes);
   if ("problems" in mapped) {
-    return reject(ref, { error: mapped.problems.join(" ") }, `not shipped: ${mapped.problems.join(" ")}`);
+    return reject(ref, { error: mapped.problems.join(" ") });
   }
 
   const missingHsCodes = productsWithoutHsCode(order, hsCodes);
-  if (missingHsCodes.length > 0 && (await isInternational(client, mapped.params))) {
-    const error = missingHsCodeMessage(missingHsCodes);
-    return reject(ref, { error }, error);
+  if (missingHsCodes.length > 0 && (await isInternational(client, pickupPointId, mapped.params))) {
+    const error =
+      `International shipment: the HS code (customs code) is missing for ${missingHsCodes.join(", ")}. ` +
+      "Enter it in Shopify, on the product page, under Customs information, then retry.";
+    return reject(ref, { error });
   }
 
   const created = await client.shipments.create(mapped.params, {
@@ -121,7 +119,7 @@ async function createAndConfirmShipment(attempt: Attempt): Promise<ShipPaidOrder
     const error = `The ${optionType} option is no longer offered by Tassi for this address.`;
     // Nothing was confirmed: cancel the shipment so a retry does not leave it behind on Tassi.
     const discarded = await discardUnconfirmedShipment(client, ref, created.shipment.id, number);
-    return reject(ref, { error, tassiShipmentId: discarded ? null : created.shipment.id }, error);
+    return reject(ref, { error, tassiShipmentId: discarded ? null : created.shipment.id });
   }
   await client.shipments.confirm(option.route.id, {
     idempotencyKey: IdempotencyKey.forOrder(shopifyOrderId, "confirm", number),
@@ -139,9 +137,11 @@ async function createAndConfirmShipment(attempt: Attempt): Promise<ShipPaidOrder
 }
 
 /** A failed lookup must not block the shipment: Tassi only needs HS codes across borders. */
-async function loadHsCodes({ ref, order, findHsCodes }: Attempt): Promise<Map<string, string>> {
-  if (!findHsCodes) return new Map();
-
+async function loadHsCodes(
+  ref: OrderRef,
+  order: ShopifyOrder,
+  findHsCodes: HsCodeLookup,
+): Promise<Map<string, string>> {
   try {
     return await findHsCodes(shippedVariantIds(order));
   } catch (error) {
@@ -154,13 +154,17 @@ async function loadHsCodes({ ref, order, findHsCodes }: Attempt): Promise<Map<st
  * Asks Tassi whether the parcel crosses a border (the rates answer says so).
  * When Tassi cannot tell, the shipment goes ahead and Tassi decides.
  */
-async function isInternational(client: TassiClient, params: CreateShipmentParams): Promise<boolean> {
+async function isInternational(
+  client: TassiClient,
+  pickupPointId: number,
+  params: CreateShipmentParams,
+): Promise<boolean> {
   const customer = params.customer;
-  if (!customer?.country_code || !params.pickup_point_id) return false;
+  if (!customer?.country_code) return false;
 
   try {
     const rates = await client.rates.get({
-      pickup_point_id: params.pickup_point_id,
+      pickup_point_id: pickupPointId,
       destination: { country_code: customer.country_code, ...(customer.city ? { city: customer.city } : {}) },
       package: { weight: params.package.weight },
     });
@@ -168,13 +172,6 @@ async function isInternational(client: TassiClient, params: CreateShipmentParams
   } catch {
     return false;
   }
-}
-
-function missingHsCodeMessage(products: string[]): string {
-  return (
-    `International shipment: the HS code (customs code) is missing for ${products.join(", ")}. ` +
-    "Enter it in Shopify, on the product page, under Customs information, then retry."
-  );
 }
 
 /** Returns false when the shipment could not be cancelled (it then stays recorded for the merchant). */
@@ -199,10 +196,9 @@ async function discardUnconfirmedShipment(
 async function reject(
   ref: OrderRef,
   details: { error: string; tassiShipmentId?: number | null },
-  logMessage: string,
 ): Promise<ShipPaidOrderOutcome> {
   await recordShipmentFailure(ref, details);
-  logger.warn(`${ref.shop}: ${ref.orderName}: ${logMessage}`);
+  logger.warn(`${ref.shop}: ${ref.orderName}: not shipped: ${details.error}`);
 
   return "rejected";
 }
