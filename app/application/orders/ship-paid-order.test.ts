@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
-import { TassiApiError } from "@tassi/node";
+import { TassiApiError, TassiNetworkError } from "@tassi/node";
 
 const repository = vi.hoisted(() => ({
   findShipment: vi.fn(),
   recordShipment: vi.fn(),
   recordShipmentFailure: vi.fn(),
+  recordShipmentRetrying: vi.fn(),
 }));
 const client = vi.hoisted(() => ({
   shipments: { create: vi.fn(), confirm: vi.fn(), cancel: vi.fn() },
@@ -21,6 +22,8 @@ vi.mock("../shop-settings/shop-settings.server", () => ({
 const { shipPaidOrder } = await import("./ship-paid-order.server");
 
 const SHOP = "shop.myshopify.com";
+const TUNING = { timeoutMs: 1000, maxRetries: 0 };
+const findHsCodes = vi.fn(async () => new Map<string, string>());
 const ORDER: ShopifyOrder = {
   id: 1001,
   name: "#1001",
@@ -55,7 +58,7 @@ describe("paid order", () => {
   it("creates and confirms the option paid by the customer", async () => {
     client.shipments.create.mockResolvedValue(created("economy"));
 
-    expect(await shipPaidOrder(SHOP, ORDER)).toBe("shipped");
+    expect(await shipPaidOrder(SHOP, ORDER, findHsCodes, TUNING)).toBe("shipped");
     expect(client.shipments.confirm).toHaveBeenCalledWith(88, { idempotencyKey: "order-1001-confirm" });
     expect(repository.recordShipment).toHaveBeenCalledWith(
       expect.objectContaining({ shopifyOrderId: "1001" }),
@@ -67,7 +70,7 @@ describe("paid order", () => {
     client.shipments.create.mockResolvedValue(created("express"));
     client.shipments.cancel.mockResolvedValue({});
 
-    expect(await shipPaidOrder(SHOP, ORDER)).toBe("rejected");
+    expect(await shipPaidOrder(SHOP, ORDER, findHsCodes, TUNING)).toBe("rejected");
     expect(client.shipments.confirm).not.toHaveBeenCalled();
     expect(client.shipments.cancel).toHaveBeenCalledWith(
       351,
@@ -83,21 +86,54 @@ describe("paid order", () => {
     client.shipments.create.mockResolvedValue(created("express"));
     client.shipments.cancel.mockRejectedValue(new Error("timeout"));
 
-    expect(await shipPaidOrder(SHOP, ORDER)).toBe("rejected");
+    expect(await shipPaidOrder(SHOP, ORDER, findHsCodes, TUNING)).toBe("rejected");
     expect(repository.recordShipmentFailure).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ tassiShipmentId: 351 }),
     );
   });
 
-  it("records a failure through the guarded write, never over a confirmed shipment", async () => {
+  it("records a retrying state through the guarded write, never over a confirmed shipment", async () => {
     client.shipments.create.mockRejectedValue(
       TassiApiError.fromResponse(409, JSON.stringify({ message: "Request in progress" }), true),
     );
 
-    await shipPaidOrder(SHOP, ORDER);
+    await shipPaidOrder(SHOP, ORDER, findHsCodes, TUNING);
 
     expect(repository.recordShipment).not.toHaveBeenCalled();
+    expect(repository.recordShipmentRetrying).toHaveBeenCalledTimes(1);
+  });
+
+  it("records a temporary failure as retrying, never as failed", async () => {
+    client.shipments.create.mockRejectedValue(new TassiNetworkError("timeout"));
+
+    expect(await shipPaidOrder(SHOP, ORDER, findHsCodes, TUNING)).toBe("retry_later");
+    expect(repository.recordShipmentRetrying).toHaveBeenCalledWith(
+      expect.objectContaining({ shopifyOrderId: "1001" }),
+      { error: "timeout" },
+    );
+    expect(repository.recordShipmentFailure).not.toHaveBeenCalled();
+  });
+
+  it("records a permanent failure as failed", async () => {
+    client.shipments.create.mockRejectedValue(
+      TassiApiError.fromResponse(422, JSON.stringify({ message: "Invalid address" })),
+    );
+
+    expect(await shipPaidOrder(SHOP, ORDER, findHsCodes, TUNING)).toBe("rejected");
     expect(repository.recordShipmentFailure).toHaveBeenCalledTimes(1);
+    expect(repository.recordShipmentRetrying).not.toHaveBeenCalled();
+  });
+
+  it("ends an order cancelled while it waited as cancelled, not failed", async () => {
+    expect(await shipPaidOrder(SHOP, { ...ORDER, cancelled_at: "2026-12-11T10:00:00Z" }, findHsCodes, TUNING)).toBe(
+      "cancelled",
+    );
+    expect(client.shipments.create).not.toHaveBeenCalled();
+    expect(repository.recordShipment).toHaveBeenCalledWith(expect.objectContaining({ shopifyOrderId: "1001" }), {
+      status: "cancelled",
+      error: null,
+    });
+    expect(repository.recordShipmentFailure).not.toHaveBeenCalled();
   });
 });

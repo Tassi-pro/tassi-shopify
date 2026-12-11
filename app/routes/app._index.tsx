@@ -9,6 +9,7 @@ import {
   type WalletView,
 } from "../application/home/get-home-dashboard.server";
 import { bucketLabel, type ShipmentSummary } from "../application/shipments/shipment-bucket";
+import { findShopSettings } from "../infrastructure/persistence/shop-settings.repository.server";
 import { syncShopIntegrations } from "../application/shop-settings/sync-shop-integrations.server";
 import { localizedHref, localeFromRequest, t, type Locale } from "../i18n";
 import { authenticate } from "../shopify.server";
@@ -17,11 +18,10 @@ export const loader = async ({ request }: LoaderFunctionArgs) => {
   const { admin, session } = await authenticate.admin(request);
 
   // First, so the setup checklist reflects the URLs it may just have registered.
-  await syncShopIntegrations(admin, session.shop);
-
+  const settings = await syncShopIntegrations(admin, session.shop, await findShopSettings(session.shop));
   const locale = localeFromRequest(request);
 
-  return { locale, dashboard: await getHomeDashboard(session.shop, locale) };
+  return { locale, dashboard: await getHomeDashboard(session.shop, settings, locale) };
 };
 
 export default function Index() {

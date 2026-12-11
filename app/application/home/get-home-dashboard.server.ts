@@ -5,10 +5,11 @@
 import { DEFAULT_LOCALE, t, type Locale } from "../../i18n";
 import { createLogger } from "../../infrastructure/logging/logger.server";
 import { countShipmentsByStatus } from "../../infrastructure/persistence/shipment.repository.server";
-import { findShopSettings, type ShopSettings } from "../../infrastructure/persistence/shop-settings.repository.server";
+import type { ShopSettings } from "../../infrastructure/persistence/shop-settings.repository.server";
 import type { TassiClientTuning } from "../../infrastructure/tassi/client.server";
 import { isShopConfigured, tassiContextForShop } from "../shop-settings/shop-settings.server";
-import { summarizeShipments, type ShipmentSummary } from "../shipments/shipment-bucket";
+import type { ShipmentSummary } from "../shipments/shipment-bucket";
+import { summarizeShipments } from "../shipments/shipment-bucket.server";
 
 export interface SetupStep {
   label: string;
@@ -31,13 +32,24 @@ export interface HomeDashboard {
   wallet: WalletView | null;
 }
 
+/** The checklist: each step has a label and a hint under `home.setup.<key>`. */
+const SETUP_STEPS = [
+  { key: "api_key", done: (settings: ShopSettings) => settings.apiKey !== null },
+  { key: "pickup_point", done: (settings: ShopSettings) => settings.pickupPointId !== null },
+  { key: "checkout_rates", done: (settings: ShopSettings) => settings.carrierServiceId !== null },
+  { key: "tracking", done: (settings: ShopSettings) => settings.tassiWebhook !== null },
+] as const;
+
 /** The home page must open fast, even when Tassi is slow. */
 const WALLET_TUNING: TassiClientTuning = { timeoutMs: 3000, maxRetries: 0 };
 
 const logger = createLogger("home");
 
-export async function getHomeDashboard(shop: string, locale: Locale = DEFAULT_LOCALE): Promise<HomeDashboard> {
-  const settings = await findShopSettings(shop);
+export async function getHomeDashboard(
+  shop: string,
+  settings: ShopSettings,
+  locale: Locale = DEFAULT_LOCALE,
+): Promise<HomeDashboard> {
   const configured = isShopConfigured(settings);
 
   const [counts, wallet] = await Promise.all([
@@ -45,32 +57,13 @@ export async function getHomeDashboard(shop: string, locale: Locale = DEFAULT_LO
     configured ? loadWallet(shop) : Promise.resolve(null),
   ]);
 
-  return { configured, setup: setupSteps(settings, locale), shipments: summarizeShipments(counts), wallet };
-}
+  const setup = SETUP_STEPS.map(({ key, done }) => ({
+    label: t(locale, `home.setup.${key}`),
+    done: done(settings),
+    hint: t(locale, `home.setup.${key}.hint`),
+  }));
 
-function setupSteps(settings: ShopSettings, locale: Locale): SetupStep[] {
-  return [
-    {
-      label: t(locale, "home.setup.api_key"),
-      done: settings.apiKey !== null,
-      hint: t(locale, "home.setup.api_key.hint"),
-    },
-    {
-      label: t(locale, "home.setup.pickup_point"),
-      done: settings.pickupPointId !== null,
-      hint: t(locale, "home.setup.pickup_point.hint"),
-    },
-    {
-      label: t(locale, "home.setup.checkout_rates"),
-      done: settings.carrierServiceId !== null,
-      hint: t(locale, "home.setup.checkout_rates.hint"),
-    },
-    {
-      label: t(locale, "home.setup.tracking"),
-      done: settings.tassiWebhook !== null,
-      hint: t(locale, "home.setup.tracking.hint"),
-    },
-  ];
+  return { configured, setup, shipments: summarizeShipments(counts), wallet };
 }
 
 async function loadWallet(shop: string): Promise<WalletView | null> {

@@ -1,22 +1,27 @@
 /**
  * Translation of a Shopify order (orders/paid webhook) into a Tassi shipment.
  */
-import { parseServiceCode, type DeliveryOptionType } from "../../domain/delivery-option";
+import { parseServiceCode } from "../../domain/delivery-option";
 import { splitPhone } from "../../domain/phone";
 import { isBlank, joinNonBlank } from "../../domain/text";
 import { gramsToParcelKg, totalShippableGrams } from "../../domain/weight";
 import type { ShopifyLineItem, ShopifyOrder, ShopifyShippingAddress } from "../../infrastructure/shopify/types";
-import type { CreateShipmentParams, ShipmentCustomer, ShipmentItem } from "@tassi/node";
+import {
+  Currency,
+  type CreateShipmentParams,
+  type OptionType,
+  type ShipmentCustomer,
+  type ShipmentItem,
+} from "@tassi/node";
 
-const TASSI_CURRENCY = "EUR";
 const FALLBACK_FIRSTNAME = "Client";
 const FALLBACK_LASTNAME = "-";
 const FALLBACK_ITEM_DESCRIPTION = "Article";
 
-export type ShipmentMapping = { params: CreateShipmentParams } | { problems: string[] };
+type ShipmentMapping = { params: CreateShipmentParams } | { problems: string[] };
 
 /** The delivery option the customer picked at checkout. null when the order does not use Tassi. */
-export function tassiOptionFromOrder(order: ShopifyOrder): DeliveryOptionType | null {
+export function tassiOptionFromOrder(order: ShopifyOrder): OptionType | null {
   for (const line of order.shipping_lines ?? []) {
     const optionType = parseServiceCode(line.code);
     if (optionType) return optionType;
@@ -51,7 +56,7 @@ export function orderToShipmentParams(
       package: {
         description: `Order ${order.name}`,
         weight: gramsToParcelKg(grams),
-        currency: TASSI_CURRENCY,
+        currency: Currency.EUR,
         order_reference: order.name,
         items: items.map((item) => toShipmentItem(item, hsCodeOf(item, hsCodes))),
       },
@@ -86,7 +91,7 @@ function orderProblems(
   const address = order.shipping_address;
   const problems: string[] = [];
 
-  if (order.currency?.toUpperCase() !== TASSI_CURRENCY) {
+  if (order.currency?.toUpperCase() !== Currency.EUR) {
     problems.push(`The order is in ${order.currency}: Tassi only bills in euros.`);
   }
   if (!address) problems.push("The order has no shipping address.");

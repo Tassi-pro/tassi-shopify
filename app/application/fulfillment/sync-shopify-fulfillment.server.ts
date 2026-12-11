@@ -4,19 +4,16 @@
  * The first time the parcel leaves, the order is marked "shipped" (a fulfillment with
  * the Tassi tracking number). Every status after that adds a tracking event to it.
  */
+import type { TassiShipment } from "@prisma/client";
 import { isShipped } from "../../domain/package-status";
 import { trackingUrl } from "../../domain/tracking-url";
 import { trackingUrlTemplate } from "../../infrastructure/config/env.server";
 import { createLogger } from "../../infrastructure/logging/logger.server";
-import {
-  recordShopifyFulfillment,
-  type ShipmentRow,
-} from "../../infrastructure/persistence/shipment.repository.server";
+import { recordShopifyFulfillment } from "../../infrastructure/persistence/shipment.repository.server";
 import {
   createFulfillment,
   createFulfillmentEvent,
   findOpenFulfillmentOrders,
-  type TrackingInfo,
 } from "../../infrastructure/shopify/fulfillment.gateway.server";
 import type { ShopifyAdmin } from "../../infrastructure/shopify/types";
 import { unauthenticated } from "../../shopify.server";
@@ -32,7 +29,7 @@ const logger = createLogger("fulfillment");
  */
 export async function syncShopifyFulfillment(
   shop: string,
-  shipment: ShipmentRow,
+  shipment: TassiShipment,
   packageStatus: string,
   happenedAt: Date,
 ): Promise<void> {
@@ -51,7 +48,7 @@ export async function syncShopifyFulfillment(
 }
 
 /** Creates the fulfillment. null when the merchant already shipped everything by hand: nothing is touched. */
-async function markOrderShipped(admin: ShopifyAdmin, shop: string, shipment: ShipmentRow): Promise<string | null> {
+async function markOrderShipped(admin: ShopifyAdmin, shop: string, shipment: TassiShipment): Promise<string | null> {
   const fulfillmentOrderIds = await findOpenFulfillmentOrders(admin, shipment.shopifyOrderId);
   if (fulfillmentOrderIds.length === 0) {
     logger.info(`${shop}: ${shipment.orderName} already fulfilled in Shopify, nothing to do`);
@@ -60,7 +57,13 @@ async function markOrderShipped(admin: ShopifyAdmin, shop: string, shipment: Shi
 
   const fulfillmentId = await createFulfillment(admin, {
     fulfillmentOrderIds,
-    trackingInfo: trackingInfoFor(shipment.trackingNumber),
+    trackingInfo: shipment.trackingNumber
+      ? {
+          company: CARRIER_COMPANY,
+          number: shipment.trackingNumber,
+          url: trackingUrl(shipment.trackingNumber, trackingUrlTemplate()),
+        }
+      : { company: CARRIER_COMPANY },
   });
   if (!fulfillmentId) return null;
 
@@ -68,10 +71,4 @@ async function markOrderShipped(admin: ShopifyAdmin, shop: string, shipment: Shi
   logger.info(`${shop}: ${shipment.orderName} marked as fulfilled (${fulfillmentId})`);
 
   return fulfillmentId;
-}
-
-function trackingInfoFor(trackingNumber: string | null): TrackingInfo {
-  if (!trackingNumber) return { company: CARRIER_COMPANY };
-
-  return { company: CARRIER_COMPANY, number: trackingNumber, url: trackingUrl(trackingNumber, trackingUrlTemplate()) };
 }

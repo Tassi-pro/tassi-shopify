@@ -5,12 +5,13 @@
 import { Prisma, type TassiShipment } from "@prisma/client";
 
 import prisma from "../../db.server";
-import type { DeliveryOptionType } from "../../domain/delivery-option";
+import type { OptionType } from "@tassi/node";
 
-export type ShipmentRow = TassiShipment;
-
-/** confirmed: created and paid on Tassi. failed: Tassi refused it. cancelled: the order was cancelled in Shopify. */
-export type ShipmentStatus = "confirmed" | "failed" | "cancelled";
+/**
+ * confirmed: created and paid on Tassi. failed: Tassi refused it, or the app gave up.
+ * pending: Tassi was unreachable, the queue retries by itself. cancelled: the order was cancelled in Shopify.
+ */
+export type ShipmentStatus = "confirmed" | "pending" | "failed" | "cancelled";
 
 export interface ShipmentRecord {
   status: ShipmentStatus;
@@ -24,7 +25,7 @@ export interface OrderRef {
   shop: string;
   shopifyOrderId: string;
   orderName: string;
-  optionType: DeliveryOptionType;
+  optionType: OptionType;
 }
 
 export async function findShipment(shop: string, shopifyOrderId: string) {
@@ -45,20 +46,33 @@ export async function recordShipment(order: OrderRef, record: ShipmentRecord): P
 /** Statuses a failure must never overwrite: a concurrent delivery of the same order may have shipped it. */
 const FINAL_STATUSES: ShipmentStatus[] = ["confirmed", "cancelled"];
 
-/** Records a failure for this order, unless it is already confirmed or cancelled. */
+/** Records a definitive failure for this order, unless it is already confirmed or cancelled. */
 export async function recordShipmentFailure(
   order: OrderRef,
+  details: { error: string; tassiShipmentId?: number | null },
+): Promise<void> {
+  await recordUnsettled(order, "failed", details);
+}
+
+/** Records that Tassi was unreachable and the queue will retry, unless the order is already confirmed or cancelled. */
+export async function recordShipmentRetrying(order: OrderRef, details: { error: string }): Promise<void> {
+  await recordUnsettled(order, "pending", details);
+}
+
+async function recordUnsettled(
+  order: OrderRef,
+  status: "failed" | "pending",
   details: { error: string; tassiShipmentId?: number | null },
 ): Promise<void> {
   const { shop, shopifyOrderId } = order;
   const { count } = await prisma.tassiShipment.updateMany({
     where: { shop, shopifyOrderId, status: { notIn: FINAL_STATUSES } },
-    data: { status: "failed", ...details },
+    data: { status, ...details },
   });
   if (count > 0) return;
 
   try {
-    await prisma.tassiShipment.create({ data: { ...order, status: "failed", ...details } });
+    await prisma.tassiShipment.create({ data: { ...order, status, ...details } });
   } catch (error) {
     // The row exists and is final: keep it.
     if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) throw error;
@@ -66,7 +80,7 @@ export async function recordShipmentFailure(
 }
 
 /** The shipment with this ID, only if it belongs to the shop. */
-export async function findShopShipment(shop: string, id: number): Promise<ShipmentRow | null> {
+export async function findShopShipment(shop: string, id: number): Promise<TassiShipment | null> {
   return prisma.tassiShipment.findFirst({ where: { id, shop } });
 }
 
@@ -109,12 +123,12 @@ export async function recordShipmentError(id: number, error: string): Promise<vo
   await prisma.tassiShipment.update({ where: { id }, data: { error } });
 }
 
-export async function findShipmentByTassiId(shop: string, tassiShipmentId: number): Promise<ShipmentRow | null> {
+export async function findShipmentByTassiId(shop: string, tassiShipmentId: number): Promise<TassiShipment | null> {
   return prisma.tassiShipment.findFirst({ where: { shop, tassiShipmentId } });
 }
 
 /** The shop's most recent shipments first. */
-export async function listRecentShipments(shop: string, limit: number): Promise<ShipmentRow[]> {
+export async function listRecentShipments(shop: string, limit: number): Promise<TassiShipment[]> {
   return prisma.tassiShipment.findMany({ where: { shop }, orderBy: { createdAt: "desc" }, take: limit });
 }
 
@@ -122,7 +136,7 @@ export async function listRecentShipments(shop: string, limit: number): Promise<
 export async function recordTassiStatus(
   id: number,
   update: { status: string; happenedAt: Date; trackingNumber: string | null },
-): Promise<ShipmentRow> {
+): Promise<TassiShipment> {
   return prisma.tassiShipment.update({
     where: { id },
     data: {

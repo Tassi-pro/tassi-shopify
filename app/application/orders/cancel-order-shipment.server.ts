@@ -9,22 +9,21 @@ import { IdempotencyKey } from "@tassi/node";
 
 import { isShipped } from "../../domain/package-status";
 import { createLogger, errorMessage } from "../../infrastructure/logging/logger.server";
-import {
-  findQueuedPaidOrder,
-  removeIdlePaidOrder,
-} from "../../infrastructure/persistence/paid-order-queue.repository.server";
+import { removeIdlePaidOrder } from "../../infrastructure/persistence/paid-order-queue.repository.server";
 import {
   findShipment,
+  recordShipment,
   recordShipmentCancelled,
   recordShipmentError,
-  type ShipmentRow,
 } from "../../infrastructure/persistence/shipment.repository.server";
 import type { ShopifyOrder } from "../../infrastructure/shopify/types";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
-import { SHOPIFY_WEBHOOK_TUNING } from "./webhook-tuning";
+import { tassiOptionFromOrder } from "./order-shipment.mapper";
+import type { TassiClientTuning } from "../../infrastructure/tassi/client.server";
 
-const CANCEL_REASON = "Order cancelled in Shopify";
+/** Shopify waits about 5 s for a webhook answer: one quick retry at most. */
+const CANCEL_TUNING: TassiClientTuning = { timeoutMs: 4000, maxRetries: 1 };
 
 const ALREADY_GONE_MESSAGE =
   "The order was cancelled in Shopify, but the parcel has already left: the Tassi shipment was not cancelled.";
@@ -36,20 +35,28 @@ const ALREADY_GONE_MESSAGE =
  * - rejected: Tassi refused the cancellation; the reason is shown to the merchant.
  * - retry_later: transient failure: Shopify should resend the event.
  */
-export type CancelOrderShipmentOutcome =
-  "nothing_to_cancel" | "cancelled" | "already_gone" | "rejected" | "retry_later";
+type CancelOrderShipmentOutcome = "nothing_to_cancel" | "cancelled" | "already_gone" | "rejected" | "retry_later";
 
 const logger = createLogger("orders/cancelled");
 
 export async function cancelOrderShipment(shop: string, order: ShopifyOrder): Promise<CancelOrderShipmentOutcome> {
   // Still queued: it will not be shipped. Being shipped right now: wait for the shipment, then cancel it.
-  const queued = await findQueuedPaidOrder(shop, String(order.id));
-  if (queued && !(await removeIdlePaidOrder(queued.id))) {
+  const queue = await removeIdlePaidOrder(shop, String(order.id));
+  if (queue === "locked") {
     logger.info(`${shop}: ${order.name} cancelled while its shipment is being created, Shopify will resend the event`);
     return "retry_later";
   }
 
   const shipment = await findShipment(shop, String(order.id));
+
+  // Never shipped (queued, or waiting for a retry): the order ends as cancelled, not failed.
+  if (shipment?.status === "pending") await recordShipmentCancelled(shipment.id);
+  const optionType = tassiOptionFromOrder(order);
+  if (!shipment && queue === "removed" && optionType) {
+    const ref = { shop, shopifyOrderId: String(order.id), orderName: order.name, optionType };
+    await recordShipment(ref, { status: "cancelled" });
+  }
+
   if (!shipment || shipment.status !== "confirmed" || shipment.tassiShipmentId === null) {
     return "nothing_to_cancel";
   }
@@ -65,7 +72,11 @@ export async function cancelOrderShipment(shop: string, order: ShopifyOrder): Pr
   }
 
   try {
-    await cancelOnTassi(shop, shipment, shipment.tassiShipmentId);
+    const { client } = await tassiContextForShop(shop, CANCEL_TUNING);
+    await client.shipments.cancel(shipment.tassiShipmentId, {
+      reason: "Order cancelled in Shopify",
+      idempotencyKey: IdempotencyKey.forOrder(shipment.shopifyOrderId, "cancel", shipment.attempt),
+    });
   } catch (error) {
     if (isTemporaryTassiFailure(error)) {
       logger.warn(`${shop}: ${order.name}: temporary cancellation failure, Shopify will resend the event:`, error);
@@ -82,13 +93,4 @@ export async function cancelOrderShipment(shop: string, order: ShopifyOrder): Pr
   logger.info(`${shop}: ${order.name} → Tassi shipment ${shipment.tassiShipmentId} cancelled, funds released`);
 
   return "cancelled";
-}
-
-async function cancelOnTassi(shop: string, shipment: ShipmentRow, tassiShipmentId: number): Promise<void> {
-  const { client } = await tassiContextForShop(shop, SHOPIFY_WEBHOOK_TUNING);
-
-  await client.shipments.cancel(tassiShipmentId, {
-    reason: CANCEL_REASON,
-    idempotencyKey: IdempotencyKey.forOrder(shipment.shopifyOrderId, "cancel", shipment.attempt),
-  });
 }

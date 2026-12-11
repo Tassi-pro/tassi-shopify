@@ -6,7 +6,8 @@
  */
 import { DEFAULT_LOCALE, t, type Locale } from "../../i18n";
 import { createLogger } from "../../infrastructure/logging/logger.server";
-import { findShopShipment, type ShipmentRow } from "../../infrastructure/persistence/shipment.repository.server";
+import type { TassiShipment } from "@prisma/client";
+import { findShopShipment } from "../../infrastructure/persistence/shipment.repository.server";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
 import { tassiContextForShop } from "../shop-settings/shop-settings.server";
 import { endedBeforePickup } from "./shipment-retry";
@@ -23,7 +24,9 @@ export type ShippingLabelResult =
 const logger = createLogger("shipping-label");
 
 /** Only a shipment that exists on Tassi and is still active can have a label. */
-export function canHaveLabel(shipment: Pick<ShipmentRow, "status" | "tassiShipmentId">): boolean {
+export function canHaveLabel<T extends Pick<TassiShipment, "status" | "tassiShipmentId">>(
+  shipment: T,
+): shipment is T & { tassiShipmentId: number } {
   return shipment.status === "confirmed" && shipment.tassiShipmentId !== null;
 }
 
@@ -36,7 +39,7 @@ export async function getShippingLabel(
   if (!shipment) return { status: "not_found" };
 
   const { orderName } = shipment;
-  if (!canHaveLabel(shipment) || shipment.tassiShipmentId === null) {
+  if (!canHaveLabel(shipment)) {
     return { status: "unavailable", orderName, reason: unavailableReason(shipment.status, locale) };
   }
   if (endedBeforePickup(shipment)) {
@@ -64,6 +67,7 @@ export async function getShippingLabel(
 function unavailableReason(status: string, locale: Locale): string {
   if (status === "cancelled") return t(locale, "label.reason.cancelled");
   if (status === "failed") return t(locale, "label.reason.failed");
+  if (status === "pending") return t(locale, "label.reason.pending");
 
   return t(locale, "label.reason.unknown");
 }

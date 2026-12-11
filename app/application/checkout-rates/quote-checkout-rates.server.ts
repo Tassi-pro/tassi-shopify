@@ -5,20 +5,14 @@
  * returned, if one is set. On any other problem (shop not configured, destination out
  * of zone…) no rate is returned, and the customer sees the shop's other delivery methods.
  */
-import type { Locale } from "../../i18n";
+import { resolveLocale, type Locale } from "../../i18n";
 import { getCachedRates, ratesCacheKey, setCachedRates } from "../../infrastructure/cache/rates-cache.server";
 import { createLogger, errorMessage } from "../../infrastructure/logging/logger.server";
 import type { ShopifyRate, ShopifyRateRequest } from "../../infrastructure/shopify/types";
 import type { TassiClientTuning } from "../../infrastructure/tassi/client.server";
-import type { RatesParams, RatesResponse } from "@tassi/node";
 import { isTemporaryTassiFailure } from "../../infrastructure/tassi/errors";
 import { tassiContextForShop, type ShopTassiContext } from "../shop-settings/shop-settings.server";
-import {
-  fallbackShopifyRate,
-  rateRequestLocale,
-  shopifyRequestToTassi,
-  tassiRatesToShopify,
-} from "./checkout-rates.mapper";
+import { fallbackShopifyRate, shopifyRequestToTassi, tassiRatesToShopify } from "./checkout-rates.mapper";
 
 /** The customer is waiting: 4 s at most and no retry. */
 const CHECKOUT_TUNING: TassiClientTuning = { timeoutMs: 4000, maxRetries: 0 };
@@ -34,16 +28,25 @@ export async function quoteCheckoutRates(shop: string, request: ShopifyRateReque
     return [];
   }
 
-  const locale = rateRequestLocale(request);
+  const locale = resolveLocale(request.rate.locale);
   const mapped = shopifyRequestToTassi(request, tassi.pickupPointId);
   if ("skip" in mapped) {
     logger.info(`${shop}: no Tassi rate (${mapped.skip})`);
     return [];
   }
-  logger.info(`${shop}: sent to Tassi:`, JSON.stringify(mapped.params));
+  // No customer data in the logs: only what helps to debug a rate request.
+  logger.info(
+    `${shop}: rates requested for ${mapped.params.destination.country_code}, ` +
+      `${request.rate.items?.length ?? 0} item(s), ${mapped.params.package.weight} kg`,
+  );
 
   try {
-    const tassiRates = await fetchRatesWithCache(shop, tassi, mapped.params);
+    const key = ratesCacheKey(shop, tassi.environment, mapped.params);
+    let tassiRates = getCachedRates(key);
+    if (!tassiRates) {
+      tassiRates = await tassi.client.rates.get(mapped.params);
+      setCachedRates(key, tassiRates);
+    }
     const shopifyRates = tassiRatesToShopify(tassiRates.rates ?? [], new Date(), locale);
     logger.info(`${shop}: ${shopifyRates.length} Tassi rate(s) returned`);
 
@@ -67,19 +70,4 @@ function ratesWhenTassiFailed(
 
   logger.warn(`${shop}: no Tassi rate:`, errorMessage(error));
   return [];
-}
-
-async function fetchRatesWithCache(
-  shop: string,
-  { client, environment }: ShopTassiContext,
-  params: RatesParams,
-): Promise<RatesResponse> {
-  const key = ratesCacheKey(shop, environment, params);
-  const cached = getCachedRates(key);
-  if (cached) return cached;
-
-  const fresh = await client.rates.get(params);
-  setCachedRates(key, fresh);
-
-  return fresh;
 }

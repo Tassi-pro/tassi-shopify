@@ -27,9 +27,7 @@ export function encryptSecret(plain: string): string {
   const encrypted = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
 
-  return [FORMAT_VERSION, iv, tag, encrypted]
-    .map((part) => (typeof part === "string" ? part : part.toString("base64")))
-    .join(SEPARATOR);
+  return [FORMAT_VERSION, iv.toString("base64"), tag.toString("base64"), encrypted.toString("base64")].join(SEPARATOR);
 }
 
 export function decryptSecret(stored: string): string {

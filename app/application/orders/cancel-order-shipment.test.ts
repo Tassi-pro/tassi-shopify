@@ -1,15 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { ShipmentRow } from "../../infrastructure/persistence/shipment.repository.server";
+import type { TassiShipment } from "@prisma/client";
 import { TassiApiError, TassiNetworkError } from "@tassi/node";
 
 const repository = vi.hoisted(() => ({
   findShipment: vi.fn(),
+  recordShipment: vi.fn(),
   recordShipmentCancelled: vi.fn(),
   recordShipmentError: vi.fn(),
 }));
 const cancelShipment = vi.hoisted(() => vi.fn());
-const queue = vi.hoisted(() => ({ findQueuedPaidOrder: vi.fn(), removeIdlePaidOrder: vi.fn() }));
+const queue = vi.hoisted(() => ({ removeIdlePaidOrder: vi.fn() }));
 
 vi.mock("../../infrastructure/persistence/shipment.repository.server", () => repository);
 vi.mock("../../infrastructure/persistence/paid-order-queue.repository.server", () => queue);
@@ -21,8 +22,12 @@ const { cancelOrderShipment } = await import("./cancel-order-shipment.server");
 
 const SHOP = "shop.myshopify.com";
 const ORDER = { id: 1042, name: "#1042", currency: "XOF" };
+const TASSI_ORDER = {
+  ...ORDER,
+  shipping_lines: [{ code: "tassi_standard", title: "Tassi Standard", source: "Tassi", price: "3.59" }],
+};
 
-function shipment(overrides: Partial<ShipmentRow> = {}): ShipmentRow {
+function shipment(overrides: Partial<TassiShipment> = {}): TassiShipment {
   return {
     id: 7,
     shop: SHOP,
@@ -46,21 +51,31 @@ function shipment(overrides: Partial<ShipmentRow> = {}): ShipmentRow {
 describe("cancelOrderShipment", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    queue.findQueuedPaidOrder.mockResolvedValue(null);
+    queue.removeIdlePaidOrder.mockResolvedValue("none");
   });
 
   it("drops an order still waiting in the queue", async () => {
-    queue.findQueuedPaidOrder.mockResolvedValue({ id: 3 });
-    queue.removeIdlePaidOrder.mockResolvedValue(true);
+    queue.removeIdlePaidOrder.mockResolvedValue("removed");
     repository.findShipment.mockResolvedValue(null);
 
-    expect(await cancelOrderShipment(SHOP, ORDER)).toBe("nothing_to_cancel");
-    expect(queue.removeIdlePaidOrder).toHaveBeenCalledWith(3);
+    expect(await cancelOrderShipment(SHOP, TASSI_ORDER)).toBe("nothing_to_cancel");
+    expect(queue.removeIdlePaidOrder).toHaveBeenCalledWith(SHOP, "1042");
+    expect(repository.recordShipment).toHaveBeenCalledWith(
+      expect.objectContaining({ shopifyOrderId: "1042", optionType: "standard" }),
+      { status: "cancelled" },
+    );
+  });
+
+  it("ends a shipment waiting for a retry as cancelled, not failed", async () => {
+    queue.removeIdlePaidOrder.mockResolvedValue("removed");
+    repository.findShipment.mockResolvedValue(shipment({ status: "pending", tassiShipmentId: null }));
+
+    expect(await cancelOrderShipment(SHOP, TASSI_ORDER)).toBe("nothing_to_cancel");
+    expect(repository.recordShipmentCancelled).toHaveBeenCalledWith(7);
   });
 
   it("asks Shopify to resend while the shipment is being created", async () => {
-    queue.findQueuedPaidOrder.mockResolvedValue({ id: 3 });
-    queue.removeIdlePaidOrder.mockResolvedValue(false);
+    queue.removeIdlePaidOrder.mockResolvedValue("locked");
 
     expect(await cancelOrderShipment(SHOP, ORDER)).toBe("retry_later");
     expect(repository.findShipment).not.toHaveBeenCalled();

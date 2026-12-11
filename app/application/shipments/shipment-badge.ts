@@ -4,7 +4,7 @@
 import { DEFAULT_LOCALE, t, type Locale } from "../../i18n";
 import { isDelivered, isProblem, packageStatusLabel } from "../../domain/package-status";
 
-export type BadgeTone = "success" | "critical" | "warning" | "info" | "neutral";
+type BadgeTone = "success" | "critical" | "warning" | "info" | "neutral";
 
 export interface ShipmentBadge {
   label: string;
@@ -17,6 +17,9 @@ export function shipmentBadge(
 ): ShipmentBadge {
   // The shipment could not be created on Tassi (address, phone…).
   if (shipment.status === "failed") return { label: t(locale, "badge.failed"), tone: "critical" };
+
+  // Tassi was unreachable: the queue tries again by itself.
+  if (shipment.status === "pending") return { label: t(locale, "badge.retrying"), tone: "warning" };
 
   // The order was cancelled in Shopify and the Tassi shipment with it.
   if (shipment.status === "cancelled") return { label: t(locale, "badge.cancelled"), tone: "neutral" };

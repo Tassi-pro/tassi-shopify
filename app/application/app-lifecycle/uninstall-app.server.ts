@@ -9,12 +9,10 @@ import { clearCarrierService } from "../../infrastructure/persistence/shop-setti
 import { removeTassiWebhook } from "../tassi-webhook/tassi-webhook-endpoint.server";
 
 export async function uninstallApp(shop: string): Promise<void> {
-  // 1. Tassi must stop sending events for this shop.
   await removeTassiWebhook(shop);
 
-  // 2. Shopify deleted the Carrier Service: it must be recreated if the app is reinstalled.
+  // Shopify deleted the Carrier Service: it must be recreated if the app is reinstalled.
   await clearCarrierService(shop);
 
-  // 3. The access token is no longer valid.
   await deleteSessions(shop);
 }

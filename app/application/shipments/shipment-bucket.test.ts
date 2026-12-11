@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { parseShipmentBucket, shipmentBucket, summarizeShipments } from "./shipment-bucket";
+import { parseShipmentBucket } from "./shipment-bucket";
+import { shipmentBucket, summarizeShipments } from "./shipment-bucket.server";
 
 describe("summarizeShipments", () => {
   it("groups shipments the way the merchant follows them", () => {
